@@ -44,7 +44,7 @@ export const useListRowHighlight = ({
     if (handledKeyRef.current === handledKey) return;
     handledKeyRef.current = handledKey;
     onMismatch({ highlightId, ctx });
-  }, [rowsLoaded, highlightId, rowIds, rowIdsKey, ctx, onMismatch, searchKey]);
+  }, [rowsLoaded, highlightId, rowIdsKey, onMismatch, searchKey]);
 
   const isHighlighted = (id: string): boolean => highlightId !== null && highlightId === id;
 
