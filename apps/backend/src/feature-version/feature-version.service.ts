@@ -550,9 +550,9 @@ export class FeatureVersionService {
     );
 
     const query = `
-      MATCH (feature:Feature)-[:HAS_DRAFT|HAS_VERSION]->(draft:FeatureVersion {id: $featureVersionId})
+      MATCH (feature:Feature)-[:HAS_DRAFT]->(draft:FeatureVersion {id: $featureVersionId, status: 'draft'})
       WITH DISTINCT feature, draft
-      OPTIONAL MATCH (feature)-[:HAS_DRAFT|HAS_VERSION]->(prev:FeatureVersion {status: 'active'})
+      OPTIONAL MATCH (feature)-[:HAS_VERSION]->(prev:FeatureVersion {status: 'active'})
         WHERE prev.id <> $featureVersionId
       SET prev.status = 'unactive'
       WITH DISTINCT feature, draft
@@ -563,6 +563,9 @@ export class FeatureVersionService {
       WITH DISTINCT feature, draft
       CREATE (feature)-[:HAS_VERSION]->(draft)
       WITH draft
+      OPTIONAL MATCH (draft)-[existingPin:PINNED_TO_APPLICATION_VERSION]->()
+      DELETE existingPin
+      WITH DISTINCT draft
       UNWIND $pins AS pin
       MATCH (av:ApplicationVersion {id: pin.applicationVersionId})
       CREATE (draft)-[:PINNED_TO_APPLICATION_VERSION]->(av)
@@ -577,7 +580,7 @@ export class FeatureVersionService {
       })),
     });
     if (result.records.length === 0) {
-      throw new BadRequestException('Publish failed: not a draft or not linked via HAS_DRAFT/HAS_VERSION');
+      throw new BadRequestException('Publish failed: not a draft or not linked via HAS_DRAFT');
     }
     const node = requireGraphNode(result.records[0].get('draft'));
     return serializeFv(node);

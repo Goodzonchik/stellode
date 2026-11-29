@@ -818,6 +818,70 @@ describe('FeatureVersionService', () => {
       );
       expect(write).not.toHaveBeenCalled();
     });
+
+    it('replaces stale PINNED_TO_APPLICATION_VERSION on repeated publish', async () => {
+      const state = {
+        status: 'draft',
+        pins: ['av-stale'],
+      };
+      const read = jest.fn().mockImplementation(async (query: string) => {
+        if (query.includes('AS bindingRows')) {
+          return {
+            records: [
+              mkRecord({
+                id: 'fv1',
+                status: state.status,
+                canAutoActive: false,
+                bindingRows: [mkBindingRow({ statusInRelease: 'active' })],
+              }),
+            ],
+          };
+        }
+        if (query.includes('usesAppIds')) {
+          return {
+            records: [mkRecord({ usesAppIds: ['app-1'], providerAppIds: [] })],
+          };
+        }
+        if (query.includes('applicationVersionId')) {
+          return {
+            records: [mkRecord({ applicationId: 'app-1', applicationVersionId: 'av-1' })],
+          };
+        }
+        return { records: [] };
+      });
+      const write = jest.fn().mockImplementation(
+        async (query: string, params?: Record<string, unknown>) => {
+          if (query.includes('DELETE existingPin')) {
+            state.pins = [];
+          }
+          if (query.includes('CREATE (draft)-[:PINNED_TO_APPLICATION_VERSION]->(av)')) {
+            const nextPins = Array.isArray(params?.pins)
+              ? params.pins
+                  .map((pin) =>
+                    typeof pin === 'object' && pin !== null
+                      ? String(
+                          (pin as Record<string, unknown>).applicationVersionId ?? '',
+                        )
+                      : '',
+                  )
+                  .filter((pin): pin is string => pin.length > 0)
+              : [];
+            state.pins = [...state.pins, ...nextPins];
+          }
+          state.status = 'active';
+          return {
+            records: [{ get: () => mkFvNode({ id: 'fv1', status: state.status }) }],
+          };
+        },
+      );
+      const service = await createService(read, write);
+
+      await service.publish({ featureVersionId: 'fv1' });
+
+      expect(state.pins).toEqual(['av-1']);
+      expect(write).toHaveBeenCalledTimes(1);
+      expect(String(write.mock.calls[0]?.[0] ?? '')).toContain('DELETE existingPin');
+    });
   });
 
   describe('transition', () => {
@@ -968,6 +1032,91 @@ describe('FeatureVersionService', () => {
       const writeQuery = String(write.mock.calls[0][0] ?? '');
       expect(writeQuery).not.toContain('PINNED_TO_APPLICATION_VERSION');
       expect(writeQuery).not.toContain("SET prev.status = 'unactive'");
+    });
+
+    it('keeps exactly one pin after draft to active to draft to active cycle', async () => {
+      const state = {
+        status: 'draft',
+        hasDraftLink: true,
+        hasVersionLink: false,
+        pins: [] as string[],
+      };
+      const read = jest.fn().mockImplementation(async (query: string) => {
+        if (query.trim() === 'MATCH (fv:FeatureVersion {id: $featureVersionId}) RETURN fv') {
+          return {
+            records: [{ get: () => mkFvNode({ id: 'fv1', status: state.status }) }],
+          };
+        }
+        if (query.includes('AS bindingRows')) {
+          return {
+            records: [
+              mkRecord({
+                id: 'fv1',
+                status: state.status,
+                canAutoActive: false,
+                bindingRows: [mkBindingRow({ statusInRelease: 'active' })],
+              }),
+            ],
+          };
+        }
+        if (query.includes('usesAppIds')) {
+          return {
+            records: [mkRecord({ usesAppIds: ['app-1'], providerAppIds: [] })],
+          };
+        }
+        if (query.includes('applicationVersionId')) {
+          return {
+            records: [mkRecord({ applicationId: 'app-1', applicationVersionId: 'av-1' })],
+          };
+        }
+        return { records: [] };
+      });
+      const write = jest.fn().mockImplementation(
+        async (query: string, params?: Record<string, unknown>) => {
+          if (query.includes("SET fv.status = 'draft'")) {
+            state.status = 'draft';
+            state.hasDraftLink = true;
+            state.hasVersionLink = false;
+            state.pins = [];
+            return {
+              records: [{ get: () => mkFvNode({ id: 'fv1', status: state.status }) }],
+            };
+          }
+          if (query.includes('DELETE existingPin')) {
+            state.pins = [];
+          }
+          if (query.includes('CREATE (draft)-[:PINNED_TO_APPLICATION_VERSION]->(av)')) {
+            const nextPins = Array.isArray(params?.pins)
+              ? params.pins
+                  .map((pin) =>
+                    typeof pin === 'object' && pin !== null
+                      ? String(
+                          (pin as Record<string, unknown>).applicationVersionId ?? '',
+                        )
+                      : '',
+                  )
+                  .filter((pin): pin is string => pin.length > 0)
+              : [];
+            state.pins = [...state.pins, ...nextPins];
+          }
+          state.status = 'active';
+          state.hasDraftLink = false;
+          state.hasVersionLink = true;
+          return {
+            records: [{ get: () => mkFvNode({ id: 'fv1', status: state.status }) }],
+          };
+        },
+      );
+      const service = await createService(read, write);
+
+      await service.transition({ featureVersionId: 'fv1', status: VersionStatus.Active });
+      await service.transition({ featureVersionId: 'fv1', status: VersionStatus.Draft });
+      await service.transition({ featureVersionId: 'fv1', status: VersionStatus.Active });
+
+      expect(state.status).toBe('active');
+      expect(state.pins).toEqual(['av-1']);
+      expect(write.mock.calls.filter((call) => String(call[0] ?? '').includes('DELETE existingPin')))
+        .toHaveLength(2);
     });
 
     it('rejects unactive to active when another active exists', async () => {
