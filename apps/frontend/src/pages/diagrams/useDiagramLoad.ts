@@ -375,7 +375,9 @@ export const useDiagramLoad = ({
   impactHighlightIdsRef.current = impactHighlightIds;
   const lastImpactModeRef = useRef<ImpactQueryMode>(ImpactQueryModeConst.Draft);
   const [layoutRefs] = useState(createLayoutRefs);
+  const beginLoadRequest = useLatestRequestGuard();
   const beginLayoutRequest = useLatestRequestGuard();
+  const pendingLayoutDirectionRef = useRef<LayoutDirection | null>(null);
   const { reactFlowInstance, requestFitView, handleFlowInit } = useFitViewOnLoad();
   const { setHoveredNodeId, ...hover } = useUnitHover(entity, nodes, edges);
 
@@ -434,6 +436,7 @@ export const useDiagramLoad = ({
   const prepareForLoad = useCallback(() => {
     setImpactHighlightIds(null);
     setHoveredNodeId(null);
+    pendingLayoutDirectionRef.current = null;
     basedEntities.forEach((based) => {
       layoutRefs.bases[based].current = null;
     });
@@ -494,9 +497,10 @@ export const useDiagramLoad = ({
     try {
       const serviceProjection = serviceProjectionOf(entity, searchParams);
       if (!entity || !diagramAnchorId) return;
-      const isLatest = beginLayoutRequest();
+      const isLatestLoad = beginLoadRequest();
+      beginLayoutRequest();
       const raw = await diagramsApi.get(buildDiagramApiPath(entity, diagramAnchorId, serviceProjection));
-      if (!isLatest()) return;
+      if (!isLatestLoad()) return;
       setArchGraph(raw);
       const { flat, mode } = projectLoadedDiagram(raw, {
         entity,
@@ -506,13 +510,18 @@ export const useDiagramLoad = ({
       });
       lastImpactModeRef.current = mode;
       assignLoadedBase(flat);
+      const direction = pendingLayoutDirectionRef.current ?? 'LR';
+      pendingLayoutDirectionRef.current = null;
+      if (isBasedEntity(entity)) layoutRefs.directions[entity].current = direction;
+      else layoutRefs.canvasDirection.current = direction;
       if (entity === 'unit') setUnitFilterCatalog(collectUnitDiagramFilterItems(flat.nodes));
-      const layoutBase = await resolveFeatureVersionLoadBase(raw, flat, isLatest);
+      const layoutBase = await resolveFeatureVersionLoadBase(raw, flat, isLatestLoad);
       if (layoutBase === null) return;
+      const isLatestLayout = beginLayoutRequest();
       const laid = isBasedEntity(entity)
-        ? await layoutBaseFor(entity, layoutBase, 'LR', readLayoutInputs())
-        : await layoutVisibleDiagram(flat.nodes, flat.edges, 'LR');
-      if (!isLatest()) return;
+        ? await layoutBaseFor(entity, layoutBase, direction, readLayoutInputs())
+        : await layoutVisibleDiagram(flat.nodes, flat.edges, direction);
+      if (!isLatestLoad() || !isLatestLayout()) return;
       setNodes(laid.nodes);
       setEdges(laid.edges);
       setMeta(legendFor(entity, flat, unitId));
@@ -529,7 +538,9 @@ export const useDiagramLoad = ({
     unitId,
     setNodes,
     setEdges,
+    beginLoadRequest,
     beginLayoutRequest,
+    layoutRefs,
     showToast,
     prepareForLoad,
     setArchGraph,
@@ -636,12 +647,20 @@ export const useDiagramLoad = ({
 
   const onLayout = useCallback(
     async (direction: LayoutDirection = 'TB') => {
-      if (isBasedEntity(entity) && layoutRefs.bases[entity].current) {
+      if (isBasedEntity(entity)) {
         layoutRefs.directions[entity].current = direction;
+        if (layoutRefs.bases[entity].current === null) {
+          pendingLayoutDirectionRef.current = direction;
+          return;
+        }
         await pushBaseLayout(entity);
         return;
       }
       layoutRefs.canvasDirection.current = direction;
+      if (nodes.length === 0 && edges.length === 0) {
+        pendingLayoutDirectionRef.current = direction;
+        return;
+      }
       const isLatest = beginLayoutRequest();
       const laid = await getLayoutedElements(nodes, edges, direction);
       if (!isLatest()) return;

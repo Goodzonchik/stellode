@@ -249,6 +249,40 @@ describe('useDiagramLoad', () => {
     consoleError.mockRestore();
   });
 
+  it('keeps load result when orientation is clicked while fetch is pending', async () => {
+    let resolveGet: ((value: ArchitectureGraph) => void) | undefined;
+    getDiagram.mockImplementation(
+      () =>
+        new Promise<ArchitectureGraph>((resolve) => {
+          resolveGet = resolve;
+        }),
+    );
+    projectLoaded.mockReturnValue({
+      flat: { nodes: [viewNode('unit-n1')], edges: [] },
+      mode: 'draft',
+    });
+
+    const { result } = renderHarness({ entity: 'unit', diagramAnchorId: 'u-1' });
+
+    await waitFor(() => {
+      expect(getDiagram).toHaveBeenCalled();
+    });
+
+    await act(async () => {
+      await result.current.load.onLayout('TB');
+    });
+
+    await act(async () => {
+      resolveGet?.(graph);
+    });
+
+    await waitFor(() => {
+      expect(result.current.load.nodes).toHaveLength(1);
+    });
+    expect(result.current.archGraph).toBe(graph);
+    expect(result.current.load.getCanvasLayoutDirection()).toBe('TB');
+  });
+
   it('resets route filters before reloading another anchor', async () => {
     const { result, rerender } = renderHarness({ entity: 'team', diagramAnchorId: 't-1' });
     await waitFor(() => {

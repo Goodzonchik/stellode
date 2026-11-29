@@ -27,6 +27,7 @@ import { projectComponentVersionsToComponents } from './project-component-versio
 import { parseCrossUnitBridgeEdgeId } from './parse-cross-unit-bridge-edge-id';
 import { resolveCrossUnitCenterUnitId } from './resolve-cross-unit-center-unit-id';
 import { useUnit } from '../../context/UnitContext';
+import { useLatestRequestGuard } from '../../hooks/useLatestRequestGuard';
 import { ToastVariant, useToast } from '../../hooks/useToast';
 import { DiagramScopeTabs } from './DiagramScopeTabs';
 import { collectHoverPathIds } from './collect-hover-path-ids';
@@ -81,27 +82,42 @@ export function CrossUnitDiagram() {
   const bridgeBaseRef = useRef<FlatBridgeDiagram | null>(null);
   const overviewLayoutDirectionRef = useRef<LayoutDirection>('LR');
   const bridgeLayoutDirectionRef = useRef<LayoutDirection>('LR');
+  const pendingOverviewDirectionRef = useRef<LayoutDirection | null>(null);
+  const pendingBridgeDirectionRef = useRef<LayoutDirection | null>(null);
+  const beginMainLoad = useLatestRequestGuard();
+  const beginOverviewLayout = useLatestRequestGuard();
+  const beginBridgeLoad = useLatestRequestGuard();
+  const beginBridgeLayout = useLatestRequestGuard();
 
   const loadMain = useCallback(async () => {
     if (!centerUnitId) return;
+    const isLatestLoad = beginMainLoad();
+    beginOverviewLayout();
     try {
       const raw = await diagramsApi.crossUnit(centerUnitId);
+      if (!isLatestLoad()) return;
       setMainGraph(raw);
       const diagram = architectureGraphToDiagram(raw);
       overviewBaseRef.current = { nodes: diagram.nodes, edges: diagram.edges };
-      overviewLayoutDirectionRef.current = 'LR';
-      const layouted = await getLayoutedElements(diagram.nodes, diagram.edges, 'LR');
+      const direction = pendingOverviewDirectionRef.current ?? 'LR';
+      pendingOverviewDirectionRef.current = null;
+      overviewLayoutDirectionRef.current = direction;
+      const isLatestLayout = beginOverviewLayout();
+      const layouted = await getLayoutedElements(diagram.nodes, diagram.edges, direction);
+      if (!isLatestLoad() || !isLatestLayout()) return;
       setNodes(layouted.nodes);
       setEdges(layouted.edges);
     } catch (e: unknown) {
+      if (!isLatestLoad()) return;
       showToast(getErrorMessage(e), ToastVariant.Error);
     }
-  }, [centerUnitId, setNodes, setEdges, showToast]);
+  }, [centerUnitId, beginMainLoad, beginOverviewLayout, setNodes, setEdges, showToast]);
 
   useEffect(() => {
     if (!centerUnitId) {
       setMainGraph(null);
       overviewBaseRef.current = null;
+      pendingOverviewDirectionRef.current = null;
       setNodes([]);
       setEdges([]);
       setBridge(null);
@@ -119,21 +135,26 @@ export function CrossUnitDiagram() {
       direction: LayoutDirection,
       visibility: { teamsVisible: boolean; codeOnly: boolean },
     ) => {
+      const isLatestLayout = beginBridgeLayout();
       const layouted = await layoutVisibleDiagram(flat.nodes, flat.edges, direction, {
         crossUnitBridge: { unitIdA: flat.unitIdA, unitIdB: flat.unitIdB },
         crossUnitBridgeVisibility: visibility,
       });
+      if (!isLatestLayout()) return;
       setDetailNodes(layouted.nodes);
       setDetailEdges(layouted.edges);
     },
-    [setDetailNodes, setDetailEdges],
+    [beginBridgeLayout, setDetailNodes, setDetailEdges],
   );
 
   const loadBridgeDetail = useCallback(
     async (pair: readonly [string, string]) => {
+      const isLatestLoad = beginBridgeLoad();
+      beginBridgeLayout();
       try {
         const [a, b] = pair;
         const bridgeData = await diagramsApi.crossUnitBridge(a, b);
+        if (!isLatestLoad()) return;
         setBridgeGraph(bridgeData);
         const diagram = architectureGraphToDiagram(bridgeData);
         const projected = projectComponentVersionsToComponents(diagram.nodes, diagram.edges);
@@ -149,11 +170,14 @@ export function CrossUnitDiagram() {
           unitIdB: b,
         };
         bridgeBaseRef.current = flat;
-        bridgeLayoutDirectionRef.current = 'LR';
+        const direction = pendingBridgeDirectionRef.current ?? 'LR';
+        pendingBridgeDirectionRef.current = null;
+        bridgeLayoutDirectionRef.current = direction;
         setBridgeTeamsVisible(true);
         setBridgeCodeOnly(false);
-        await applyBridgeFlat(flat, 'LR', { teamsVisible: true, codeOnly: false });
+        await applyBridgeFlat(flat, direction, { teamsVisible: true, codeOnly: false });
       } catch (e: unknown) {
+        if (!isLatestLoad()) return;
         showToast(getErrorMessage(e), ToastVariant.Error);
         bridgeBaseRef.current = null;
         setBridgeGraph(null);
@@ -161,12 +185,13 @@ export function CrossUnitDiagram() {
         setDetailEdges([]);
       }
     },
-    [applyBridgeFlat, setDetailNodes, setDetailEdges, showToast],
+    [applyBridgeFlat, beginBridgeLoad, beginBridgeLayout, setDetailNodes, setDetailEdges, showToast],
   );
 
   useEffect(() => {
     if (!bridge) {
       bridgeBaseRef.current = null;
+      pendingBridgeDirectionRef.current = null;
       setBridgeGraph(null);
       setDetailNodes([]);
       setDetailEdges([]);
@@ -179,21 +204,29 @@ export function CrossUnitDiagram() {
 
   const onOverviewLayout = useCallback(
     async (direction: LayoutDirection) => {
-      const base = overviewBaseRef.current;
-      if (!base) return;
       overviewLayoutDirectionRef.current = direction;
+      const base = overviewBaseRef.current;
+      if (!base) {
+        pendingOverviewDirectionRef.current = direction;
+        return;
+      }
+      const isLatestLayout = beginOverviewLayout();
       const layouted = await getLayoutedElements(base.nodes, base.edges, direction);
+      if (!isLatestLayout()) return;
       setNodes(layouted.nodes);
       setEdges(layouted.edges);
     },
-    [setNodes, setEdges],
+    [beginOverviewLayout, setNodes, setEdges],
   );
 
   const onBridgeLayout = useCallback(
     async (direction: LayoutDirection) => {
-      const flat = bridgeBaseRef.current;
-      if (!flat) return;
       bridgeLayoutDirectionRef.current = direction;
+      const flat = bridgeBaseRef.current;
+      if (!flat) {
+        pendingBridgeDirectionRef.current = direction;
+        return;
+      }
       await applyBridgeFlat(flat, direction, {
         teamsVisible: bridgeTeamsVisible,
         codeOnly: bridgeCodeOnly,
