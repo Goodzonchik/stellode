@@ -8,6 +8,8 @@ import { diagramsApi } from '../../api/diagrams-api';
 import { featureVersionsApi } from '../../api/feature-versions-api';
 import type { FlatDiagram } from './flat-diagram';
 import { layoutFeatureVersionCompareDiagram } from './layout-feature-version-compare-diagram';
+import { layoutFeatureVersionDiagram } from './layout-feature-version-diagram';
+import { layoutVisibleDiagram } from './layout-visible-diagram';
 import { projectLoadedDiagram } from './project-loaded-diagram';
 import { useDiagramFilters, type DiagramEntity, type DiagramFilters } from './useDiagramFilters';
 import { useDiagramLoad, type DiagramLoad } from './useDiagramLoad';
@@ -128,6 +130,14 @@ const getFeatureVersionDiagram = jest.mocked(diagramsApi.featureVersion);
 const listFeatureVersions = jest.mocked(featureVersionsApi.list);
 const projectLoaded = jest.mocked(projectLoadedDiagram);
 const layoutCompare = jest.mocked(layoutFeatureVersionCompareDiagram);
+const layoutVisible = jest.mocked(layoutVisibleDiagram);
+const layoutFeatureVersion = jest.mocked(layoutFeatureVersionDiagram);
+
+const manualPosition = { x: 120, y: 340 } as const;
+
+const dragFirstNode = (load: DiagramLoad): void => {
+  load.setNodes(load.nodes.map((node, index) => (index === 0 ? { ...node, position: manualPosition } : node)));
+};
 
 describe('useDiagramLoad', () => {
   beforeEach(() => {
@@ -164,6 +174,67 @@ describe('useDiagramLoad', () => {
     });
 
     expect(result.current.load.nodes[0]?.data.impactHighlighted).toBe(true);
+  });
+
+  it('keeps manual node positions when impact highlight toggles on a team diagram', async () => {
+    const { result } = renderHarness({ entity: 'team', diagramAnchorId: 't-1' });
+    await waitFor(() => {
+      expect(result.current.load.nodes).toHaveLength(1);
+    });
+    const layoutCallsAfterLoad = layoutVisible.mock.calls.length;
+
+    act(() => {
+      dragFirstNode(result.current.load);
+    });
+    expect(result.current.load.nodes[0]?.position).toEqual(manualPosition);
+
+    act(() => {
+      result.current.load.setImpactHighlightIds(new Set(['n1']));
+    });
+    await waitFor(() => {
+      expect(result.current.load.nodes[0]?.data.impactHighlighted).toBe(true);
+    });
+    expect(result.current.load.nodes[0]?.position).toEqual(manualPosition);
+    expect(layoutVisible).toHaveBeenCalledTimes(layoutCallsAfterLoad);
+
+    act(() => {
+      result.current.load.setImpactHighlightIds(null);
+    });
+    await waitFor(() => {
+      expect(result.current.load.nodes[0]?.data.impactHighlighted).toBe(false);
+    });
+    expect(result.current.load.nodes[0]?.position).toEqual(manualPosition);
+    expect(layoutVisible).toHaveBeenCalledTimes(layoutCallsAfterLoad);
+  });
+
+  it('keeps manual node positions when impact highlight toggles on a feature-version diagram', async () => {
+    const { result } = renderHarness({ entity: 'feature-version', diagramAnchorId: 'fv-1' });
+    await waitFor(() => {
+      expect(result.current.load.nodes).toHaveLength(1);
+    });
+    const layoutCallsAfterLoad = layoutFeatureVersion.mock.calls.length;
+
+    act(() => {
+      dragFirstNode(result.current.load);
+    });
+
+    act(() => {
+      result.current.load.setImpactHighlightIds(new Set(['n1']));
+    });
+    await waitFor(() => {
+      expect(result.current.load.nodes[0]?.data.impactHighlighted).toBe(true);
+    });
+    expect(result.current.load.nodes[0]?.position).toEqual(manualPosition);
+    expect(layoutFeatureVersion).toHaveBeenCalledTimes(layoutCallsAfterLoad);
+
+    act(() => {
+      result.current.load.setImpactHighlightIds(null);
+    });
+    await waitFor(() => {
+      expect(result.current.load.nodes[0]?.data.impactHighlighted).toBe(false);
+    });
+    expect(result.current.load.nodes[0]?.position).toEqual(manualPosition);
+    expect(layoutFeatureVersion).toHaveBeenCalledTimes(layoutCallsAfterLoad);
   });
 
   it('toasts load errors', async () => {

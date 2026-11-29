@@ -303,7 +303,6 @@ const useUnitHover = (entity: DiagramEntity, nodes: ViewNode[], edges: ViewEdge[
 type RelayoutTriggers = {
   readonly entity: DiagramEntity;
   readonly filters: DiagramFilters;
-  readonly impactHighlightIds: ImpactHighlightIds;
   readonly layoutRefs: DiagramLayoutRefs;
   readonly pushBaseLayout: (entity: BasedEntity) => Promise<void>;
 };
@@ -311,7 +310,6 @@ type RelayoutTriggers = {
 const useFilterRelayout = ({
   entity,
   filters,
-  impactHighlightIds,
   layoutRefs,
   pushBaseLayout,
 }: RelayoutTriggers): void => {
@@ -320,17 +318,17 @@ const useFilterRelayout = ({
   useEffect(() => {
     if (entity !== 'unit' || !bases.unit.current) return;
     void pushBaseLayout('unit');
-  }, [filters.unitInstanceFilter, impactHighlightIds, entity, bases, pushBaseLayout]);
+  }, [filters.unitInstanceFilter, entity, bases, pushBaseLayout]);
 
   useEffect(() => {
     if (entity !== 'team' || !bases.team.current) return;
     void pushBaseLayout('team');
-  }, [filters.teamCodeOnly, impactHighlightIds, entity, bases, pushBaseLayout]);
+  }, [filters.teamCodeOnly, entity, bases, pushBaseLayout]);
 
   useEffect(() => {
     if (entity !== 'component' || !bases.component.current) return;
     void pushBaseLayout('component');
-  }, [filters.componentNodeVisibility, impactHighlightIds, entity, bases, pushBaseLayout]);
+  }, [filters.componentNodeVisibility, entity, bases, pushBaseLayout]);
 
   useEffect(() => {
     if (entity !== 'feature-version' || !bases['feature-version'].current) return;
@@ -338,7 +336,6 @@ const useFilterRelayout = ({
   }, [
     filters.featureVersionTeamsVisible,
     filters.featureVersionCrossUnitLinksVisible,
-    impactHighlightIds,
     entity,
     bases,
     pushBaseLayout,
@@ -374,6 +371,8 @@ export const useDiagramLoad = ({
   const [edges, setEdges, onEdgesChange] = useEdgesState<ViewEdge>([]);
   const [meta, setMeta] = useState<Legend | null>(null);
   const [impactHighlightIds, setImpactHighlightIds] = useState<ImpactHighlightIds>(null);
+  const impactHighlightIdsRef = useRef<ImpactHighlightIds>(impactHighlightIds);
+  impactHighlightIdsRef.current = impactHighlightIds;
   const lastImpactModeRef = useRef<ImpactQueryMode>(ImpactQueryModeConst.Draft);
   const [layoutRefs] = useState(createLayoutRefs);
   const beginLayoutRequest = useLatestRequestGuard();
@@ -417,7 +416,9 @@ export const useDiagramLoad = ({
       if (!isLatest()) return;
       const suppressImpact =
         target === 'feature-version' && featureVersionCompareEnabledRef.current;
-      setNodes(withImpactFlags(laid.nodes, suppressImpact ? null : impactHighlightIds));
+      setNodes(
+        withImpactFlags(laid.nodes, suppressImpact ? null : impactHighlightIdsRef.current),
+      );
       setEdges(laid.edges);
     },
     [
@@ -425,7 +426,6 @@ export const useDiagramLoad = ({
       beginLayoutRequest,
       readLayoutInputs,
       featureVersionCompareEnabledRef,
-      impactHighlightIds,
       setNodes,
       setEdges,
     ],
@@ -544,12 +544,11 @@ export const useDiagramLoad = ({
     void loadDiagrams();
   }, [loadDiagrams]);
 
-  useFilterRelayout({ entity, filters, impactHighlightIds, layoutRefs, pushBaseLayout });
+  useFilterRelayout({ entity, filters, layoutRefs, pushBaseLayout });
 
   useEffect(() => {
-    if (entity === 'unit' || entity === 'team') return;
     setNodes((prev) => withImpactFlags(prev, impactHighlightIds));
-  }, [impactHighlightIds, entity, setNodes]);
+  }, [impactHighlightIds, setNodes]);
 
   const layoutFeatureVersionCompareOff = useCallback(
     async (graph: ArchitectureGraph, featureVersionId: string) => {
