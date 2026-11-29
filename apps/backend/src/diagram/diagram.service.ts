@@ -15,8 +15,6 @@ const emptyResult = (): GraphQueryResult => ({ records: [] });
 const foldResults = (parts: GraphQueryResult[]): GraphQueryResult =>
   parts.reduce((a, q) => mergeGraphDiagramResults(a, q), emptyResult());
 
-const fetchErrorMessage = 'Error fetching data from graph database';
-
 const rel = (alias: string): string =>
   `{id: ${alias}.id, from: startNode(${alias}).id, to: endNode(${alias}).id, label: type(${alias}), properties: properties(${alias})}`;
 
@@ -27,64 +25,53 @@ const activeAggregates = (alias: string): string =>
 export class DiagramService {
   constructor(private readonly neo4jService: Neo4jService) {}
 
-  async getCrossUnitBridgeDiagram(
-    unitIdA: string,
-    unitIdB: string,
-  ): Promise<ArchitectureGraph | { message: string }> {
+  async getCrossUnitBridgeDiagram(unitIdA: string, unitIdB: string): Promise<ArchitectureGraph> {
     const unitIds = [unitIdA, unitIdB];
-    try {
-      const meta = await this.neo4jService.read(
-        `MATCH (c:ComponentVersion)-[:DEPENDS_ON]->(p:ComponentVersion)
+    const meta = await this.neo4jService.read(
+      `MATCH (c:ComponentVersion)-[:DEPENDS_ON]->(p:ComponentVersion)
         WHERE c.unitId IN $unitIds AND p.unitId IN $unitIds
         RETURN c.unitId AS ct, p.unitId AS pt, coalesce(p.isPublic, false) AS pub`,
-        { unitIds },
+      { unitIds },
+    );
+    const ok = meta.records.filter((rec) => {
+      const consumerUnit = `${rec.get('ct') ?? ''}`;
+      const providerUnit = `${rec.get('pt') ?? ''}`;
+      const isPublic = Boolean(rec.get('pub'));
+      const unitSet = new Set([unitIdA, unitIdB]);
+      return (
+        consumerUnit !== providerUnit &&
+        unitSet.has(consumerUnit) &&
+        unitSet.has(providerUnit) &&
+        isPublic
       );
-      const ok = meta.records.filter((rec) => {
-        const consumerUnit = `${rec.get('ct') ?? ''}`;
-        const providerUnit = `${rec.get('pt') ?? ''}`;
-        const isPublic = Boolean(rec.get('pub'));
-        const unitSet = new Set([unitIdA, unitIdB]);
-        return (
-          consumerUnit !== providerUnit &&
-          unitSet.has(consumerUnit) &&
-          unitSet.has(providerUnit) &&
-          isPublic
-        );
-      });
-      if (ok.length === 0) {
-        const g = graphQueryResultToArchitectureGraph(emptyResult());
-        return orientGraphByLayerOrder(g, DIAGRAM_LAYER_ORDERS.unit);
-      }
-      const bridgeMatch = `MATCH (c:ComponentVersion)-[r:DEPENDS_ON]->(p:ComponentVersion)
+    });
+    if (ok.length === 0) {
+      const g = graphQueryResultToArchitectureGraph(emptyResult());
+      return orientGraphByLayerOrder(g, DIAGRAM_LAYER_ORDERS.unit);
+    }
+    const bridgeMatch = `MATCH (c:ComponentVersion)-[r:DEPENDS_ON]->(p:ComponentVersion)
         WHERE c.unitId IN $unitIds AND p.unitId IN $unitIds
           AND c.unitId <> p.unitId AND coalesce(p.isPublic, false) = true`;
-      const edgePart = await this.neo4jService.read(
-        `${bridgeMatch}
+    const edgePart = await this.neo4jService.read(
+      `${bridgeMatch}
         RETURN c AS node, ${rel('r')} AS relationship
         UNION ALL
         ${bridgeMatch}
         RETURN p AS node, null AS relationship`,
-        { unitIds },
-      );
-      const graphCore = graphQueryResultToArchitectureGraph(edgePart);
-      const ids = [...new Set(graphCore.nodes.map((n) => n.id))];
-      if (ids.length === 0) return orientGraphByLayerOrder(graphCore, DIAGRAM_LAYER_ORDERS.unit);
-      const expanded = await this.#diagramContextAroundComponentVersions(ids);
-      const merged = mergeArchitectureGraphs(graphCore, graphQueryResultToArchitectureGraph(expanded));
-      return orientGraphByLayerOrder(
-        excludeArchivedServicesOnProd(merged),
-        DIAGRAM_LAYER_ORDERS.unit,
-      );
-    } catch (error) {
-      console.error('Error fetching cross-unit bridge diagram:', error);
-      return { message: fetchErrorMessage };
-    }
+      { unitIds },
+    );
+    const graphCore = graphQueryResultToArchitectureGraph(edgePart);
+    const ids = [...new Set(graphCore.nodes.map((n) => n.id))];
+    if (ids.length === 0) return orientGraphByLayerOrder(graphCore, DIAGRAM_LAYER_ORDERS.unit);
+    const expanded = await this.#diagramContextAroundComponentVersions(ids);
+    const merged = mergeArchitectureGraphs(graphCore, graphQueryResultToArchitectureGraph(expanded));
+    return orientGraphByLayerOrder(
+      excludeArchivedServicesOnProd(merged),
+      DIAGRAM_LAYER_ORDERS.unit,
+    );
   }
 
-  async getCrossUnitDiagram(centerUnitId: string): Promise<
-    ArchitectureGraph | { message: string }
-  > {
-    try {
+  async getCrossUnitDiagram(centerUnitId: string): Promise<ArchitectureGraph> {
       const centerExist = await this.neo4jService.read(
         `MATCH (t:Unit {id: $id}) RETURN t LIMIT 1`,
         { id: centerUnitId },
@@ -116,14 +103,9 @@ export class DiagramService {
         mergeStarCrossUnitBridges(base, centerUnitId, peerIds),
         DIAGRAM_LAYER_ORDERS.crossUnit,
       );
-    } catch (error) {
-      if (error instanceof BadRequestException) throw error;
-      console.error('Error fetching cross-unit diagram:', error);
-      return { message: fetchErrorMessage };
-    }
   }
 
-  async getUnitDiagram(unitId: string): Promise<ArchitectureGraph | { message: string }> {
+  async getUnitDiagram(unitId: string): Promise<ArchitectureGraph> {
     const params = { id: unitId };
     const unitOwnedCurrentAv = `MATCH (t:Unit {id: $id})-[:HAS_TEAM]-(tm:Team)-[:MAINTAINS]-(c:Component)
       -[:HAS_VERSION|HAS_DRAFT]->(cv:ComponentVersion)
@@ -141,7 +123,6 @@ export class DiagramService {
       MATCH (t)-[:HAS_TEAM]-(tm:Team)-[:MAINTAINS]-(c:Component)-[:HAS_VERSION|HAS_DRAFT]->(cv)
       MATCH (t)-[:OWNS]->(:Application)-[:HAS_VERSION]->(:ApplicationVersion {status: 'current'})-[hc:HAS_COMPONENT]->(cv)
       WHERE hc.status IN ['active', 'deprecated']`;
-    try {
       const ex = await this.neo4jService.read(
         `MATCH (t:Unit {id: $id}) RETURN t LIMIT 1`,
         params,
@@ -225,14 +206,9 @@ export class DiagramService {
         excludeArchivedServicesOnProd(graphQueryResultToArchitectureGraph(foldResults(parts))),
         DIAGRAM_LAYER_ORDERS.unit,
       );
-    } catch (error) {
-      if (error instanceof BadRequestException) throw error;
-      console.error('Error fetching unit diagram:', error);
-      return { message: fetchErrorMessage };
-    }
   }
 
-  async getTeamDiagram(teamId: string): Promise<ArchitectureGraph | { message: string }> {
+  async getTeamDiagram(teamId: string): Promise<ArchitectureGraph> {
     const params = { id: teamId };
     const teamCvMatch = `MATCH (tm:Team {id: $id})-[:MAINTAINS]-(c:Component)-[:HAS_VERSION|HAS_DRAFT]->(cv:ComponentVersion)
       WHERE cv.status IN ['active', 'deprecated']`;
@@ -241,7 +217,6 @@ export class DiagramService {
       MATCH (feat:Feature)-[:HAS_VERSION|HAS_DRAFT]->(fv)`;
     const teamAvMatch = `${teamCvMatch}
       MATCH (av:ApplicationVersion {status: 'current'})-[hc:HAS_COMPONENT]->(cv)`;
-    try {
       await this.#assertTeamExists(teamId);
       const parts = await Promise.all([
         this.neo4jService.read(
@@ -317,15 +292,9 @@ export class DiagramService {
         excludeArchivedServicesOnProd(graphQueryResultToArchitectureGraph(foldResults(parts))),
         DIAGRAM_LAYER_ORDERS.team,
       );
-    } catch (error) {
-      if (error instanceof BadRequestException) throw error;
-      console.error('Error fetching team diagram:', error);
-      return { message: fetchErrorMessage };
-    }
   }
 
-  async getFeatureVersionDiagram(id: string): Promise<ArchitectureGraph | { message: string }> {
-    try {
+  async getFeatureVersionDiagram(id: string): Promise<ArchitectureGraph> {
       const fvExist = await this.neo4jService.read(
         `MATCH (fv:FeatureVersion {id: $id}) RETURN fv LIMIT 1`,
         { id },
@@ -338,17 +307,12 @@ export class DiagramService {
         throw new BadRequestException(`FeatureVersion has no parent Feature: ${id}`);
       }
       return await this.#architectureGraphForFeatureAndVersion(featureElementId, id);
-    } catch (error) {
-      if (error instanceof BadRequestException) throw error;
-      console.error('Error fetching feature-version diagram:', error);
-      return { message: fetchErrorMessage };
-    }
   }
 
   async getServiceDiagram(
     serviceId: string,
     projection: 'on-prod' | 'draft' = 'on-prod',
-  ): Promise<ArchitectureGraph | { message: string }> {
+  ): Promise<ArchitectureGraph> {
     const params = { id: serviceId, includeDeleted: projection === 'draft' };
     const aggCondition = `($includeDeleted OR ${activeAggregates('ag')})`;
     const serviceFeatureMatch = `MATCH (s:Service {id: $id})-[ag:AGGREGATES]->(f:Feature)
@@ -360,7 +324,6 @@ export class DiagramService {
     const serviceAvMatch = `${serviceCvMatch}
       MATCH (av:ApplicationVersion {status: 'current'})-[hc:HAS_COMPONENT]->(cv)`;
     const providesMatch = `MATCH (t:Unit)-[pe:PROVIDES]->(s:Service {id: $id})`;
-    try {
       const ex = await this.neo4jService.read(
         `MATCH (:Unit)-[:PROVIDES]->(s:Service {id: $id}) RETURN s LIMIT 1`,
         { id: serviceId },
@@ -453,19 +416,13 @@ export class DiagramService {
         graphQueryResultToArchitectureGraph(foldResults(parts)),
         DIAGRAM_LAYER_ORDERS.service,
       );
-    } catch (error) {
-      if (error instanceof BadRequestException) throw error;
-      console.error('Error fetching service diagram:', error);
-      return { message: fetchErrorMessage };
-    }
   }
 
   async getServiceIntegrationsDiagram(
     serviceId: string,
     projection: 'on-prod' | 'draft' = 'on-prod',
-  ): Promise<ArchitectureGraph | { message: string }> {
+  ): Promise<ArchitectureGraph> {
     const base = await this.getServiceDiagram(serviceId, projection);
-    if (!('nodes' in base)) return base;
     const cvIds = [
       ...new Set(
         base.nodes
@@ -474,7 +431,6 @@ export class DiagramService {
       ),
     ];
     if (cvIds.length === 0) return base;
-    try {
       const extra = foldResults([
         await this.#dependsOnForCvSet(cvIds),
         await this.#diagramContextAroundComponentVersions(cvIds),
@@ -485,10 +441,6 @@ export class DiagramService {
           ? excludeArchivedServicesOnProd(merged, { retainServiceIds: [serviceId] })
           : merged;
       return orientGraphByLayerOrder(graph, DIAGRAM_LAYER_ORDERS.service);
-    } catch (error) {
-      console.error('Error fetching service integrations diagram:', error);
-      return { message: fetchErrorMessage };
-    }
   }
 
   async #architectureGraphForFeatureAndVersion(
@@ -677,8 +629,7 @@ export class DiagramService {
     );
   }
 
-  async getComponentDiagram(id: string): Promise<ArchitectureGraph | { message: string }> {
-    try {
+  async getComponentDiagram(id: string): Promise<ArchitectureGraph> {
       const componentExist = await this.neo4jService.read(
         `MATCH (co:Component {id: $id}) RETURN co LIMIT 1`,
         { id },
@@ -758,11 +709,6 @@ export class DiagramService {
       const context = await this.#componentDiagramContextAroundVersions(cvIds);
       const graph = mergeArchitectureGraphs(baseGraph, graphQueryResultToArchitectureGraph(context));
       return orientGraphByLayerOrder(graph, DIAGRAM_LAYER_ORDERS.component);
-    } catch (error) {
-      if (error instanceof BadRequestException) throw error;
-      console.error('Error fetching component diagram:', error);
-      return { message: fetchErrorMessage };
-    }
   }
 
   async #assertTeamExists(teamId: string): Promise<void> {

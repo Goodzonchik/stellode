@@ -1,3 +1,4 @@
+import { BadRequestException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { Neo4jService } from '../neo4j/neo4j.service';
 import { DiagramService } from './diagram.service';
@@ -238,5 +239,65 @@ describe('DiagramService application/unit DEPENDS_ON', () => {
     );
     expect(usesAppAv).toBeDefined();
     expect(usesAppAv).not.toContain("ApplicationVersion {status: 'current'}");
+  });
+});
+
+describe('DiagramService error propagation', () => {
+  const setup = async (readImpl: jest.Mock) => {
+    const neo4j = {
+      read: readImpl,
+      write: jest.fn().mockResolvedValue(emptyResult),
+    };
+    const moduleRef = await Test.createTestingModule({
+      providers: [DiagramService, { provide: Neo4jService, useValue: neo4j }],
+    }).compile();
+    return { service: moduleRef.get(DiagramService), neo4j };
+  };
+
+  const connectivityError = Object.assign(new Error('Neo4j unavailable'), {
+    code: 'ServiceUnavailable',
+  });
+
+  it('getUnitDiagram rejects when entity is missing', async () => {
+    const read = jest.fn().mockResolvedValue(emptyResult);
+    const { service } = await setup(read);
+    await expect(service.getUnitDiagram('missing')).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('getUnitDiagram rejects on Neo4j failure instead of returning { message }', async () => {
+    const read = jest.fn().mockRejectedValue(connectivityError);
+    const { service } = await setup(read);
+    await expect(service.getUnitDiagram('u1')).rejects.toBe(connectivityError);
+  });
+
+  it('getCrossUnitBridgeDiagram rejects on Neo4j failure instead of returning { message }', async () => {
+    const read = jest.fn().mockRejectedValue(connectivityError);
+    const { service } = await setup(read);
+    await expect(service.getCrossUnitBridgeDiagram('u1', 'u2')).rejects.toBe(connectivityError);
+  });
+
+  it('getServiceIntegrationsDiagram rejects when integrations Neo4j call fails', async () => {
+    const read = jest.fn().mockImplementation(async (cypher: string) => {
+      if (cypher.includes('MATCH (:Unit)-[:PROVIDES]->(s:Service {id: $id}) RETURN s LIMIT 1')) {
+        return { records: [{ get: () => ({ id: 's1' }) }] };
+      }
+      if (cypher.includes('DEPENDS_ON') && cypher.includes('a.id IN $ids OR b.id IN $ids')) {
+        throw connectivityError;
+      }
+      return emptyResult;
+    });
+    const { service } = await setup(read);
+    const withCv = jest.spyOn(service, 'getServiceDiagram').mockResolvedValue({
+      nodes: [
+        {
+          id: 'cv1',
+          labels: ['ComponentVersion'],
+          properties: { name: 'C', version: '1' },
+        },
+      ],
+      relationships: [],
+    });
+    await expect(service.getServiceIntegrationsDiagram('s1')).rejects.toBe(connectivityError);
+    withCv.mockRestore();
   });
 });
