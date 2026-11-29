@@ -1,11 +1,7 @@
 import { Alert, Modal, Table, Tag } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { Link } from 'react-router-dom';
-import {
-  VersionStatus,
-  type CheckFeatureVersionReadyResult,
-  type FeatureBindingReadiness,
-} from '@stellode/models';
+import type { CheckFeatureVersionReadyResult, FeatureBindingReadiness } from '@stellode/models';
 import { featureBindingReadinessReasonLabel } from '../pages/feature-versions/feature-binding-readiness-reason-label';
 import {
   featureReadinessApplicationPath,
@@ -74,17 +70,14 @@ export const FeatureReadinessModal = ({
   const notReadyCrossUnitBindings = result
     ? sortFeatureBindingReadiness(filterNotReadyBindings(result.crossUnitBindings))
     : [];
-  const isAutoPublished = result?.featureVersion.status === VersionStatus.Active;
   const isReady = result?.readyToProduction === true;
-  const alertType = isAutoPublished || isReady ? 'success' : 'warning';
-  const alertMessage = isAutoPublished
-    ? 'Версия автоматически опубликована'
-    : isReady
-      ? 'Все привязки готовы к публикации'
-      : hasNoBindings
-        ? 'Нет связанных компонентов'
-        : 'Есть привязки, не готовые к публикации';
-  const showDetails = !isAutoPublished && !isReady && !hasNoBindings;
+  const alertType = isReady ? 'success' : 'warning';
+  const alertMessage = isReady
+    ? 'Все привязки готовы к публикации'
+    : hasNoBindings
+      ? 'Нет связанных компонентов'
+      : 'Есть привязки, не готовые к публикации';
+  const showDetails = !isReady && !hasNoBindings;
   const showLocalTable = showDetails && notReadyBindings.length > 0;
   const showCrossUnitTable = showDetails && notReadyCrossUnitBindings.length > 0;
 

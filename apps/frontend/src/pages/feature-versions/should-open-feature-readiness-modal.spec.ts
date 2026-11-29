@@ -37,22 +37,6 @@ const mkResult = (
 });
 
 describe('shouldOpenFeatureReadinessModal', () => {
-  it('returns false when version was auto-published', () => {
-    expect(
-      shouldOpenFeatureReadinessModal(
-        mkResult({
-          featureVersion: {
-            id: 'fv1',
-            status: VersionStatus.Active,
-            readyToProduction: false,
-          },
-          readyToProduction: true,
-          bindings: [mkBinding()],
-        }),
-      ),
-    ).toBe(false);
-  });
-
   it('returns false when draft is ready to production', () => {
     expect(
       shouldOpenFeatureReadinessModal(

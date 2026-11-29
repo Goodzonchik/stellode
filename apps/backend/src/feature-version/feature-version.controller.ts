@@ -87,7 +87,7 @@ export class FeatureVersionController {
   @ApiOperation({
     summary: 'Пересчитать readyToProduction',
     description:
-      'Ручная проверка готовности черновика (spec §6). Возвращает readyToProduction и разбор по каждой привязке USES_COMPONENT_VERSION и исходящим cross-unit DEPENDS_ON.',
+      'Ручная проверка готовности черновика (spec §6). Не меняет статус версии. Возвращает readyToProduction и разбор по каждой привязке USES_COMPONENT_VERSION и исходящим cross-unit DEPENDS_ON.',
   })
   @ApiOkResponse({ type: CheckFeatureVersionReadyResponse })
   @Post('check-ready')

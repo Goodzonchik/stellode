@@ -9,7 +9,7 @@ import { FeatureVersionCheckSnapshotResponse } from './feature-version-check-sna
 export class CheckFeatureVersionReadyResponse implements CheckFeatureVersionReadyResult {
   @ApiProperty({
     type: FeatureVersionCheckSnapshotResponse,
-    description: 'Снимок версии после возможной автопубликации',
+    description: 'Снимок версии на момент проверки',
   })
   featureVersion!: FeatureVersionCheckSnapshotResponse;
 

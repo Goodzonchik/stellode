@@ -1,5 +1,4 @@
 import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
-import { OnEvent } from '@nestjs/event-emitter';
 import { randomUUID } from 'crypto';
 import {
   filterIdNames,
@@ -16,10 +15,6 @@ import {
   VersionStatus,
   type VersionStatus as VersionStatusType,
 } from '@stellode/models';
-import {
-  componentVersionStatusChangedEvent,
-  type ComponentVersionStatusChangedPayload,
-} from '../common/component-version-events';
 import { ComponentVersionService } from '../component-version/component-version.service';
 import { Neo4jService, type GraphNode, type Neo4jRun } from '../neo4j/neo4j.service';
 import type {
@@ -63,9 +58,7 @@ const RAISE_TARGET_STATUSES = new Set<string>([
 const serializeFv = (node: GraphNode) => {
   const p = node.properties;
   const status = parseVersionStatus(p.status ?? p.state) ?? VersionStatus.Unactive;
-  const rawCanAutoActive = p.canAutoActive;
-  const canAutoActive = rawCanAutoActive === true || rawCanAutoActive === 'true';
-  return { ...p, id: (p.id as string) ?? node.id, status, canAutoActive };
+  return { ...p, id: (p.id as string) ?? node.id, status };
 };
 
 type FeatureVersionSortable = {
@@ -114,7 +107,6 @@ const collectedStrings = (records: ReadonlyArray<{ get(key: string): unknown }>)
 type FeatureVersionBindingLoad = {
   readonly id: string;
   readonly status: string;
-  readonly canAutoActive: boolean;
   readonly bindings: readonly FeatureBindingReadiness[];
   readonly crossUnitBindings: readonly FeatureBindingReadiness[];
   readonly readyToProduction: boolean;
@@ -130,8 +122,6 @@ const toReadinessBindings = (raw: unknown): FeatureBindingReadiness[] => {
   return rows.filter(isRawBindingReadinessRow).map((row) => toFeatureBindingReadiness(row));
 };
 
-const toCanAutoActive = (raw: unknown): boolean => raw === true || raw === 'true';
-
 const bindingUsesBatchQuery = `
   MATCH (fv:FeatureVersion)
   WHERE fv.id IN $ids
@@ -142,7 +132,6 @@ const bindingUsesBatchQuery = `
   OPTIONAL MATCH (av)-[hc:HAS_COMPONENT]->(cv)
   RETURN fv.id AS id,
     fv.status AS status,
-    coalesce(fv.canAutoActive, false) AS canAutoActive,
     collect(CASE
       WHEN uses IS NULL THEN null
       ELSE {
@@ -309,7 +298,6 @@ export class FeatureVersionService {
       loaded.set(id, {
         id,
         status: String(record.get('status') ?? ''),
-        canAutoActive: toCanAutoActive(record.get('canAutoActive')),
         bindings,
         crossUnitBindings,
         readyToProduction: draftReadyForProduction(bindings, crossUnitBindings),
@@ -335,54 +323,6 @@ export class FeatureVersionService {
         return [row.id, ready] as const;
       }),
     );
-  }
-
-  private async evaluateDraftReady(featureVersionId: string) {
-    const loaded = await this.loadBindingReadiness(featureVersionId);
-    return {
-      id: loaded.id,
-      status: loaded.status,
-      canAutoActive: loaded.canAutoActive,
-      readyToProduction: loaded.readyToProduction,
-    };
-  }
-
-  private async autoActivateIfReady(featureVersionId: string) {
-    const state = await this.evaluateDraftReady(featureVersionId);
-    if (state.status !== VersionStatus.Draft) return state;
-    if (state.canAutoActive && state.readyToProduction) {
-      await this.publish({ featureVersionId });
-      return this.evaluateDraftReady(featureVersionId);
-    }
-    return state;
-  }
-
-  @OnEvent(componentVersionStatusChangedEvent)
-  async handleComponentVersionStatusChanged(payload: ComponentVersionStatusChangedPayload) {
-    const query = `
-      MATCH (fv:FeatureVersion {status: 'draft'})-[:USES_COMPONENT_VERSION]->(:ComponentVersion {id: $componentVersionId})
-      RETURN DISTINCT fv.id AS value
-    `;
-    const result = await this.neo4jService.read(query, {
-      componentVersionId: payload.componentVersionId,
-    });
-    const ids = collectedStrings(result.records);
-    if (ids.length === 0) return;
-
-    const loaded = await this.loadBindingReadinessBatch(ids);
-    for (const featureVersionId of ids) {
-      const row = loaded.get(featureVersionId);
-      if (!row) continue;
-      if (row.status !== VersionStatus.Draft) continue;
-      if (!(row.canAutoActive && row.readyToProduction)) continue;
-      try {
-        await this.publish({ featureVersionId });
-      } catch (error) {
-        if (!(error instanceof BadRequestException)) {
-          throw error;
-        }
-      }
-    }
   }
 
   async getFeatureVersionsByFeatureElementId(featureElementId: string) {
@@ -466,7 +406,6 @@ export class FeatureVersionService {
         version: $version,
         status: 'draft',
         compatibility: 'compatible',
-        canAutoActive: false,
         name: feature.name,
         type: 'featureVersion'
       })
@@ -669,7 +608,6 @@ export class FeatureVersionService {
   }
 
   async checkReadyToProduction(featureVersionId: string): Promise<CheckFeatureVersionReadyResult> {
-    await this.autoActivateIfReady(featureVersionId);
     const featureVersion = await this.findOne(featureVersionId);
     if (featureVersion === null) {
       throw new BadRequestException('FeatureVersion not found');

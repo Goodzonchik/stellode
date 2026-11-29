@@ -1,6 +1,6 @@
 # ER-диаграмма (иллюстрация)
 
-Диаграммы ниже **иллюстративные** (логическая проекция схемы). Нормативные правила, state machine, изоляция по юнитам, жизненный цикл версий и ограничения на связи описаны в **[spec.md](./spec.md)**. Прод-семантика статусов **`ComponentVersion`**, гибрид черновик/опубликованная линия у **фичи**, эпик и автопереход черновика **`FeatureVersion`** в `active` — в **spec.md** §3.0.1–§3.0.2 и §6.
+Диаграммы ниже **иллюстративные** (логическая проекция схемы). Нормативные правила, state machine, изоляция по юнитам, жизненный цикл версий и ограничения на связи описаны в **[spec.md](./spec.md)**. Прод-семантика статусов **`ComponentVersion`**, гибрид черновик/опубликованная линия у **фичи**, эпик и готовность черновика **`FeatureVersion`** к ручной публикации — в **spec.md** §3.0.1–§3.0.2 и §6.
 
 **Диаграммы в продукте (граф зависимостей):** на экране могут отображаться **и родительские сущности**, и **версии** (`FeatureVersion`, `ComponentVersion`, `ApplicationVersion`), чтобы было видно полный путь. При этом **межюнитная интеграция** в данных задаётся **ребрами между версиями компонентов** — **`DEPENDS_ON`** (и правила **[spec.md §8](./spec.md)**); отдельного ребра «два `Unit`» в модели нет. ER ниже не показывает все комбинации узлов на одном холсте — это схема сущностей и ключевых связей.
 
@@ -76,7 +76,6 @@ erDiagram
         uuid feature_id FK
         text version
         text status
-        bool canAutoActive
     }
 
     SERVICE_AGGREGATE {
@@ -101,7 +100,7 @@ erDiagram
 
 Логически на одну пару сервис–фича может приходиться **несколько** строк `SERVICE_AGGREGATE` (история снятий): в Neo4j это несколько рёбер **`AGGREGATES`**, у снятых — **`deleted: true`**; нормативные правила — **[spec.md §2.1](./spec.md)**. Опциональная причина снятия в UI хранится на ребре как **`deleted_reason`** (см. [aggregates-api.md](./aggregates-api.md)).
 
-Типы полей для справки: `COMPONENT_VERSION.status` и `FEATURE_VERSION.status` — `draft | active | deprecated | unactive`; `APPLICATION_VERSION.status` — `current | previous` (черновика `draft` у версий приложения нет). `FEATURE_VERSION.canAutoActive` — флаг автоперехода черновика в `active`; `readyToProduction` — вычисляемый признак, не часть state machine (см. [spec.md §6](./spec.md)). `COMPONENT.type` — `component | dependency`; `COMPONENT.isPublic` — политика публичности для cross-unit (см. [spec.md §8](./spec.md)). Состав релиза приложения в графе — ребро **`HAS_COMPONENT`** от **`ApplicationVersion`** к **`ComponentVersion`** (см. [spec.md §5](./spec.md)). Ребро `depends_on` соответствует **`DEPENDS_ON`** в графе; контекст (сервисы, приложения, фичи) хранится в свойствах отношения.
+Типы полей для справки: `COMPONENT_VERSION.status` и `FEATURE_VERSION.status` — `draft | active | deprecated | unactive`; `APPLICATION_VERSION.status` — `current | previous` (черновика `draft` у версий приложения нет). `readyToProduction` — вычисляемый признак готовности черновика фичи к ручной публикации, не часть state machine (см. [spec.md §6](./spec.md)). `COMPONENT.type` — `component | dependency`; `COMPONENT.isPublic` — политика публичности для cross-unit (см. [spec.md §8](./spec.md)). Состав релиза приложения в графе — ребро **`HAS_COMPONENT`** от **`ApplicationVersion`** к **`ComponentVersion`** (см. [spec.md §5](./spec.md)). Ребро `depends_on` соответствует **`DEPENDS_ON`** в графе; контекст (сервисы, приложения, фичи) хранится в свойствах отношения.
 
 ---
 

@@ -1,6 +1,5 @@
 import {
   FeatureVersionReadinessReason,
-  VersionStatus,
   type CheckFeatureVersionReadyResult,
 } from '@stellode/models';
 import { ToastVariant } from '../../hooks/useToast';
@@ -17,12 +16,6 @@ const isNoComponentBindings = (result: CheckFeatureVersionReadyResult): boolean 
 export const selectFeatureReadinessToast = (
   result: CheckFeatureVersionReadyResult,
 ): FeatureReadinessToast | null => {
-  if (result.featureVersion.status === VersionStatus.Active) {
-    return {
-      message: 'Версия автоматически опубликована',
-      variant: ToastVariant.Success,
-    };
-  }
   if (result.readyToProduction) {
     return {
       message: 'Версия фичи готова к публикации',

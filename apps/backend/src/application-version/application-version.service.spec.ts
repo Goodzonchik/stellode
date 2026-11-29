@@ -1,5 +1,4 @@
 import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
-import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Test } from '@nestjs/testing';
 import { ApplicationVersionStatus, VersionStatus } from '@stellode/models';
 import { Neo4jService } from '../neo4j/neo4j.service';
@@ -24,18 +23,15 @@ describe('ApplicationVersionService', () => {
       write,
       writeInTransaction,
     };
-    const eventEmitter = { emit: jest.fn() };
     const moduleRef = await Test.createTestingModule({
       providers: [
         ApplicationVersionService,
         { provide: Neo4jService, useValue: neo4j },
-        { provide: EventEmitter2, useValue: eventEmitter },
       ],
     }).compile();
     return {
       service: moduleRef.get(ApplicationVersionService),
       neo4j,
-      eventEmitter,
     };
   };
 
@@ -247,12 +243,11 @@ describe('ApplicationVersionService', () => {
       });
     };
 
-    it('emits status events only after successful transaction commit', async () => {
+    it('returns released application version after successful transaction commit', async () => {
       const av = avNode({ id: 'av-new', versionNumber: 1, version: '1' });
       const read = firstReleaseReadMock();
-      const { service, neo4j, eventEmitter } = await setup(read);
+      const { service, neo4j } = await setup(read);
       neo4j.writeInTransaction = jest.fn().mockResolvedValue({
-        changes: [{ componentVersionId: 'cv1', fromStatus: 'unactive', toStatus: 'active' }],
         avNode: av,
       });
 
@@ -263,12 +258,11 @@ describe('ApplicationVersionService', () => {
 
       expect(result).toMatchObject({ id: 'av-new' });
       expect(neo4j.writeInTransaction).toHaveBeenCalledTimes(1);
-      expect(eventEmitter.emit).toHaveBeenCalled();
     });
 
-    it('does not emit status events when transaction work throws', async () => {
+    it('does not return when transaction work throws', async () => {
       const read = firstReleaseReadMock();
-      const { service, neo4j, eventEmitter } = await setup(read);
+      const { service, neo4j } = await setup(read);
       neo4j.writeInTransaction = jest.fn(async () => {
         throw new BadRequestException('Release failed: mid-op');
       });
@@ -279,7 +273,6 @@ describe('ApplicationVersionService', () => {
           components: [{ componentVersionId: 'cv1', status: VersionStatus.Active }],
         }),
       ).rejects.toThrow(/mid-op/);
-      expect(eventEmitter.emit).not.toHaveBeenCalled();
     });
   });
 

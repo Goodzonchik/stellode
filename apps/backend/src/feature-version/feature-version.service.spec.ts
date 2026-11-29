@@ -111,7 +111,6 @@ describe('FeatureVersionService', () => {
                 return mkRecord({
                   id,
                   status: matched?.properties.status ?? 'unactive',
-                  canAutoActive: false,
                   bindingRows: [],
                 });
               }),
@@ -193,7 +192,6 @@ describe('FeatureVersionService', () => {
               mkRecord({
                 id: 'fv1',
                 status: 'draft',
-                canAutoActive: false,
                 bindingRows: [],
               }),
             ],
@@ -249,7 +247,6 @@ describe('FeatureVersionService', () => {
                 mkRecord({
                   id,
                   status: versions.find((item) => item.id === id)?.properties.status ?? 'draft',
-                  canAutoActive: false,
                   bindingRows: id.startsWith('d') ? [mkBindingRow()] : [],
                 }),
               ),
@@ -280,71 +277,6 @@ describe('FeatureVersionService', () => {
     });
   });
 
-  describe('handleComponentVersionStatusChanged', () => {
-    it('batches readiness and publishes only ready auto-active drafts', async () => {
-      const read = jest
-        .fn()
-        .mockImplementation(async (query: string, params?: Record<string, unknown>) => {
-          if (
-            query.includes("status: 'draft'") &&
-            query.includes('USES_COMPONENT_VERSION') &&
-            query.includes('RETURN DISTINCT fv.id')
-          ) {
-            return {
-              records: [mkRecord({ value: 'fv-ready' }), mkRecord({ value: 'fv-skip' })],
-            };
-          }
-          if (query.includes('AS bindingRows')) {
-            const ids = idsFromParams(params);
-            return {
-              records: ids.map((id) =>
-                mkRecord({
-                  id,
-                  status: 'draft',
-                  canAutoActive: id === 'fv-ready',
-                  bindingRows: id === 'fv-ready' ? [mkBindingRow()] : [],
-                }),
-              ),
-            };
-          }
-          if (query.includes('AS crossUnitBindingRows')) {
-            return {
-              records: idsFromParams(params).map((id) =>
-                mkRecord({ id, crossUnitBindingRows: [] }),
-              ),
-            };
-          }
-          if (query.includes('usesAppIds')) {
-            return {
-              records: [mkRecord({ usesAppIds: ['app-1'], providerAppIds: [] })],
-            };
-          }
-          if (query.includes('PINNED') || query.includes('applicationVersionId')) {
-            return {
-              records: [mkRecord({ applicationId: 'app-1', applicationVersionId: 'av-1' })],
-            };
-          }
-          return { records: [] };
-        });
-      const write = jest.fn().mockResolvedValue({
-        records: [mkRecord({ draft: mkFvNode({ id: 'fv-ready', status: 'active' }) })],
-      });
-      const service = await createService(read, write);
-      const publishSpy = jest.spyOn(service, 'publish');
-
-      await service.handleComponentVersionStatusChanged({ componentVersionId: 'cv-1' });
-
-      const batchReadsBeforePublish = read.mock.calls
-        .slice(0, 3)
-        .map((call) => String(call[0]));
-      expect(batchReadsBeforePublish[0]).toContain('RETURN DISTINCT fv.id');
-      expect(batchReadsBeforePublish[1]).toContain('AS bindingRows');
-      expect(batchReadsBeforePublish[2]).toContain('AS crossUnitBindingRows');
-      expect(publishSpy).toHaveBeenCalledTimes(1);
-      expect(publishSpy).toHaveBeenCalledWith({ featureVersionId: 'fv-ready' });
-    });
-  });
-
   describe('checkReadyToProduction', () => {
     const mockFindOneRead = (fv: ReturnType<typeof mkFvNode>) =>
       mkRecord({
@@ -357,7 +289,7 @@ describe('FeatureVersionService', () => {
       });
 
     it('returns not ready with no_component_bindings when feature has no USES_COMPONENT_VERSION', async () => {
-      const fv = mkFvNode({ id: 'fv1', status: 'draft', canAutoActive: false });
+      const fv = mkFvNode({ id: 'fv1', status: 'draft' });
       const read = jest.fn().mockImplementation(async (query: string) => {
         if (query.includes('AS bindingRows')) {
           return {
@@ -365,7 +297,6 @@ describe('FeatureVersionService', () => {
               mkRecord({
                 id: 'fv1',
                 status: 'draft',
-                canAutoActive: false,
                 bindingRows: [],
               }),
             ],
@@ -388,7 +319,7 @@ describe('FeatureVersionService', () => {
     });
 
     it('returns application_has_no_current_release when application has no current release', async () => {
-      const fv = mkFvNode({ id: 'fv1', status: 'draft', canAutoActive: false });
+      const fv = mkFvNode({ id: 'fv1', status: 'draft' });
       const read = jest.fn().mockImplementation(async (query: string) => {
         if (query.includes('AS bindingRows')) {
           return {
@@ -396,7 +327,6 @@ describe('FeatureVersionService', () => {
               mkRecord({
                 id: 'fv1',
                 status: 'draft',
-                canAutoActive: false,
                 bindingRows: [mkBindingRow({ hasCurrentRelease: false, statusInRelease: null })],
               }),
             ],
@@ -421,7 +351,7 @@ describe('FeatureVersionService', () => {
     });
 
     it('returns component_not_in_current_release when component is missing from current release', async () => {
-      const fv = mkFvNode({ id: 'fv1', status: 'draft', canAutoActive: false });
+      const fv = mkFvNode({ id: 'fv1', status: 'draft' });
       const read = jest.fn().mockImplementation(async (query: string) => {
         if (query.includes('AS bindingRows')) {
           return {
@@ -429,7 +359,6 @@ describe('FeatureVersionService', () => {
               mkRecord({
                 id: 'fv1',
                 status: 'draft',
-                canAutoActive: false,
                 bindingRows: [mkBindingRow({ statusInRelease: null })],
               }),
             ],
@@ -451,7 +380,7 @@ describe('FeatureVersionService', () => {
     });
 
     it('returns component_not_active_in_release when HAS_COMPONENT status is unactive', async () => {
-      const fv = mkFvNode({ id: 'fv1', status: 'draft', canAutoActive: false });
+      const fv = mkFvNode({ id: 'fv1', status: 'draft' });
       const read = jest.fn().mockImplementation(async (query: string) => {
         if (query.includes('AS bindingRows')) {
           return {
@@ -459,7 +388,6 @@ describe('FeatureVersionService', () => {
               mkRecord({
                 id: 'fv1',
                 status: 'draft',
-                canAutoActive: false,
                 bindingRows: [mkBindingRow({ statusInRelease: 'unactive' })],
               }),
             ],
@@ -481,7 +409,7 @@ describe('FeatureVersionService', () => {
     });
 
     it('treats deprecated in release as ready', async () => {
-      const fv = mkFvNode({ id: 'fv1', status: 'draft', canAutoActive: false });
+      const fv = mkFvNode({ id: 'fv1', status: 'draft' });
       const read = jest.fn().mockImplementation(async (query: string) => {
         if (query.includes('AS bindingRows')) {
           return {
@@ -489,7 +417,6 @@ describe('FeatureVersionService', () => {
               mkRecord({
                 id: 'fv1',
                 status: 'draft',
-                canAutoActive: false,
                 bindingRows: [mkBindingRow({ statusInRelease: 'deprecated' })],
               }),
             ],
@@ -517,7 +444,7 @@ describe('FeatureVersionService', () => {
     });
 
     it('evaluates the same component version in two applications as two bindings', async () => {
-      const fv = mkFvNode({ id: 'fv1', status: 'draft', canAutoActive: false });
+      const fv = mkFvNode({ id: 'fv1', status: 'draft' });
       const read = jest.fn().mockImplementation(async (query: string) => {
         if (query.includes('AS bindingRows')) {
           return {
@@ -525,7 +452,6 @@ describe('FeatureVersionService', () => {
               mkRecord({
                 id: 'fv1',
                 status: 'draft',
-                canAutoActive: false,
                 bindingRows: [
                   mkBindingRow({
                     applicationId: 'app-1',
@@ -561,59 +487,8 @@ describe('FeatureVersionService', () => {
       );
     });
 
-    it('auto-publishes when canAutoActive and ready, returning active status', async () => {
-      const draftFv = mkFvNode({ id: 'fv1', status: 'draft', canAutoActive: true });
-      const activeFv = mkFvNode({ id: 'fv1', status: 'active', canAutoActive: true });
-      let published = false;
-      const read = jest.fn().mockImplementation(async (query: string) => {
-        if (query.includes('AS bindingRows')) {
-          return {
-            records: [
-              mkRecord({
-                id: 'fv1',
-                status: published ? 'active' : 'draft',
-                canAutoActive: true,
-                bindingRows: [mkBindingRow({ statusInRelease: 'active' })],
-              }),
-            ],
-          };
-        }
-        if (query.includes('usesAppIds')) {
-          return {
-            records: [mkRecord({ usesAppIds: ['app-1'], providerAppIds: [] })],
-          };
-        }
-        if (query.includes('PINNED') || query.includes('applicationVersionId')) {
-          return {
-            records: [
-              mkRecord({ applicationId: 'app-1', applicationVersionId: 'av-1' }),
-            ],
-          };
-        }
-        if (query.includes('AS featureVersion')) {
-          return { records: [mockFindOneRead(published ? activeFv : draftFv)] };
-        }
-        return { records: [] };
-      });
-      const write = jest.fn().mockImplementation(async () => {
-        published = true;
-        return { records: [{ get: () => activeFv }] };
-      });
-
-      const service = await createService(read, write);
-      const result = await service.checkReadyToProduction('fv1');
-
-      expect(write).toHaveBeenCalled();
-      const writeQuery = String(write.mock.calls[0][0] ?? '');
-      expect(writeQuery).toContain('PINNED_TO_APPLICATION_VERSION');
-      expect(result.featureVersion.status).toBe(VersionStatus.Active);
-      expect(result.readyToProduction).toBe(true);
-      expect(result.reason).toBeNull();
-      expect(result.bindings[0]?.ready).toBe(true);
-    });
-
-    it('is not ready when USES are ready but cross-unit DEPENDS_ON provider is missing from current', async () => {
-      const fv = mkFvNode({ id: 'fv1', status: 'draft', canAutoActive: false });
+    it('does not publish when ready, returning draft status', async () => {
+      const draftFv = mkFvNode({ id: 'fv1', status: 'draft' });
       const read = jest.fn().mockImplementation(async (query: string) => {
         if (query.includes('AS bindingRows')) {
           return {
@@ -621,7 +496,39 @@ describe('FeatureVersionService', () => {
               mkRecord({
                 id: 'fv1',
                 status: 'draft',
-                canAutoActive: false,
+                bindingRows: [mkBindingRow({ statusInRelease: 'active' })],
+              }),
+            ],
+          };
+        }
+        if (query.includes('AS featureVersion')) {
+          return { records: [mockFindOneRead(draftFv)] };
+        }
+        return { records: [] };
+      });
+      const write = jest.fn();
+
+      const service = await createService(read, write);
+      const publishSpy = jest.spyOn(service, 'publish');
+      const result = await service.checkReadyToProduction('fv1');
+
+      expect(write).not.toHaveBeenCalled();
+      expect(publishSpy).not.toHaveBeenCalled();
+      expect(result.featureVersion.status).toBe(VersionStatus.Draft);
+      expect(result.readyToProduction).toBe(true);
+      expect(result.reason).toBeNull();
+      expect(result.bindings[0]?.ready).toBe(true);
+    });
+
+    it('is not ready when USES are ready but cross-unit DEPENDS_ON provider is missing from current', async () => {
+      const fv = mkFvNode({ id: 'fv1', status: 'draft' });
+      const read = jest.fn().mockImplementation(async (query: string) => {
+        if (query.includes('AS bindingRows')) {
+          return {
+            records: [
+              mkRecord({
+                id: 'fv1',
+                status: 'draft',
                 bindingRows: [mkBindingRow({ statusInRelease: 'active' })],
               }),
             ],
@@ -666,7 +573,7 @@ describe('FeatureVersionService', () => {
     });
 
     it('is ready when USES and cross-unit DEPENDS_ON providers are in current', async () => {
-      const fv = mkFvNode({ id: 'fv1', status: 'draft', canAutoActive: false });
+      const fv = mkFvNode({ id: 'fv1', status: 'draft' });
       const read = jest.fn().mockImplementation(async (query: string) => {
         if (query.includes('AS bindingRows')) {
           return {
@@ -674,7 +581,6 @@ describe('FeatureVersionService', () => {
               mkRecord({
                 id: 'fv1',
                 status: 'draft',
-                canAutoActive: false,
                 bindingRows: [mkBindingRow({ statusInRelease: 'active' })],
               }),
             ],
@@ -720,7 +626,6 @@ describe('FeatureVersionService', () => {
               mkRecord({
                 id: 'fv1',
                 status: 'draft',
-                canAutoActive: false,
                 bindingRows: [],
               }),
             ],
@@ -745,7 +650,6 @@ describe('FeatureVersionService', () => {
               mkRecord({
                 id: 'fv1',
                 status: 'draft',
-                canAutoActive: false,
                 bindingRows: [mkBindingRow({ statusInRelease: 'active' })],
               }),
             ],
@@ -792,7 +696,6 @@ describe('FeatureVersionService', () => {
               mkRecord({
                 id: 'fv1',
                 status: 'draft',
-                canAutoActive: false,
                 bindingRows: [mkBindingRow({ statusInRelease: 'active' })],
               }),
             ],
@@ -831,7 +734,6 @@ describe('FeatureVersionService', () => {
               mkRecord({
                 id: 'fv1',
                 status: state.status,
-                canAutoActive: false,
                 bindingRows: [mkBindingRow({ statusInRelease: 'active' })],
               }),
             ],
@@ -906,7 +808,6 @@ describe('FeatureVersionService', () => {
               mkRecord({
                 id: 'fv1',
                 status: 'draft',
-                canAutoActive: false,
                 bindingRows: [],
               }),
             ],
@@ -934,7 +835,6 @@ describe('FeatureVersionService', () => {
               mkRecord({
                 id: 'fv1',
                 status: 'draft',
-                canAutoActive: false,
                 bindingRows: [mkBindingRow({ statusInRelease: 'active' })],
               }),
             ],
@@ -1053,7 +953,6 @@ describe('FeatureVersionService', () => {
               mkRecord({
                 id: 'fv1',
                 status: state.status,
-                canAutoActive: false,
                 bindingRows: [mkBindingRow({ statusInRelease: 'active' })],
               }),
             ],
@@ -1545,7 +1444,6 @@ describe('FeatureVersionService', () => {
               mkRecord({
                 id: 'fv-new',
                 status: 'draft',
-                canAutoActive: false,
                 bindingRows: [],
               }),
             ],

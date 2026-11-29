@@ -1,5 +1,4 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { EventEmitter2 } from '@nestjs/event-emitter';
 import { randomUUID } from 'crypto';
 import {
   ApplicationVersionStatus,
@@ -35,10 +34,8 @@ import {
   assertVersionUniqueWithinParent,
   resolveApplicationReleaseVersionString,
 } from '../common/parent-version-uniqueness';
-import { componentVersionStatusChangedEvent } from '../common/component-version-events';
 import { recomputeComponentVersionStatuses } from '../common/recompute-component-version-status';
 import { Neo4jService, type GraphNode, type Neo4jRun } from '../neo4j/neo4j.service';
-import type { ComponentVersionStatusChange } from '../common/recompute-component-version-status';
 
 const mapAppVersionRow = (node: GraphNode) => {
   const p = node.properties as Record<string, unknown>;
@@ -93,10 +90,7 @@ const normalizeComponents = (
 
 @Injectable()
 export class ApplicationVersionService {
-  constructor(
-    private readonly neo4jService: Neo4jService,
-    private readonly eventEmitter: EventEmitter2,
-  ) {}
+  constructor(private readonly neo4jService: Neo4jService) {}
 
   async getApplicationVersionsByApplicationElementId(applicationElementId: string) {
     const query = `
@@ -578,23 +572,6 @@ export class ApplicationVersionService {
     return result.records.map((r) => String(r.get('value') ?? '')).filter((x) => x.length > 0);
   }
 
-  private emitStatusChangeEvents(
-    componentVersionIds: readonly string[],
-    changes: readonly ComponentVersionStatusChange[],
-  ): void {
-    for (const change of changes) {
-      this.eventEmitter.emit(componentVersionStatusChangedEvent, {
-        componentVersionId: change.componentVersionId,
-      });
-    }
-    for (const id of componentVersionIds) {
-      if (changes.some((c) => c.componentVersionId === id)) continue;
-      this.eventEmitter.emit(componentVersionStatusChangedEvent, {
-        componentVersionId: id,
-      });
-    }
-  }
-
   private async linkHasComponents(
     run: Neo4jRun,
     applicationVersionId: string,
@@ -715,7 +692,7 @@ export class ApplicationVersionService {
     const linkFailMessage =
       'Release failed: source must be current application version and component versions must belong to unit';
 
-    const { changes, avNode } = await this.neo4jService.writeInTransaction(async (run) => {
+    const { avNode } = await this.neo4jService.writeInTransaction(async (run) => {
       if (isFirstRelease) {
         const created = await run(
           `
@@ -794,19 +771,13 @@ export class ApplicationVersionService {
         await this.publishDraftOnRelease(row.componentVersionId, unitId, run);
       }
 
-      const statusChanges = await recomputeComponentVersionStatuses(
-        this.neo4jService,
-        recomputeIds,
-        run,
-      );
+      await recomputeComponentVersionStatuses(this.neo4jService, recomputeIds, run);
       const outRead = await run(`MATCH (av:ApplicationVersion {id: $id}) RETURN av`, { id: newId });
       return {
-        changes: statusChanges,
         avNode: requireGraphNode(outRead.records[0].get('value') ?? outRead.records[0].get('av')),
       };
     });
 
-    this.emitStatusChangeEvents(recomputeIds, changes);
     return mapAppVersionRow(avNode);
   }
 
@@ -892,7 +863,7 @@ export class ApplicationVersionService {
     const linkFailMessage = 'Revert failed: component versions must belong to application unit';
     const currentGuardMessage = 'Revert failed: source must be current application version';
 
-    const { changes, avNode } = await this.neo4jService.writeInTransaction(async (run) => {
+    const { avNode } = await this.neo4jService.writeInTransaction(async (run) => {
       const created = await run(
         `
         MATCH (app:Application {id: $applicationId})
@@ -937,19 +908,13 @@ export class ApplicationVersionService {
       );
       await this.assertLinkedComponentCount(run, newId, cvIds, linkFailMessage);
 
-      const statusChanges = await recomputeComponentVersionStatuses(
-        this.neo4jService,
-        recomputeIds,
-        run,
-      );
+      await recomputeComponentVersionStatuses(this.neo4jService, recomputeIds, run);
       const outRead = await run(`MATCH (av:ApplicationVersion {id: $id}) RETURN av`, { id: newId });
       return {
-        changes: statusChanges,
         avNode: requireGraphNode(outRead.records[0].get('value') ?? outRead.records[0].get('av')),
       };
     });
 
-    this.emitStatusChangeEvents(recomputeIds, changes);
     return mapAppVersionRow(avNode);
   }
 

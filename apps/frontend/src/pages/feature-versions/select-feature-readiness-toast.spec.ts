@@ -38,25 +38,6 @@ const mkResult = (
 });
 
 describe('selectFeatureReadinessToast', () => {
-  it('returns success when version was auto-published', () => {
-    expect(
-      selectFeatureReadinessToast(
-        mkResult({
-          featureVersion: {
-            id: 'fv1',
-            status: VersionStatus.Active,
-            readyToProduction: false,
-          },
-          readyToProduction: true,
-          bindings: [mkBinding()],
-        }),
-      ),
-    ).toEqual({
-      message: 'Версия автоматически опубликована',
-      variant: ToastVariant.Success,
-    });
-  });
-
   it('returns success when draft is ready to publish', () => {
     expect(
       selectFeatureReadinessToast(
