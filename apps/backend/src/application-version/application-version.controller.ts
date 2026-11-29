@@ -9,12 +9,7 @@ import {
   Get,
   Param,
   Body,
-  HttpException,
-  HttpStatus,
-  ConflictException,
-  NotFoundException,
 } from '@nestjs/common';
-import { isDatabaseConnectivityError } from '../common/database-connectivity';
 import { ApplicationVersionService } from './application-version.service';
 import { ListApplicationVersionsRequest } from '../swagger/list-application-versions-request';
 import { RenameApplicationVersionRequest } from '../swagger/rename-application-version-request';
@@ -45,17 +40,8 @@ export class ApplicationVersionController {
   @ApiResponse({ status: 400, description: 'Пустая строка или версия не current' })
   @ApiResponse({ status: 409, description: 'Конфликт уникальности version' })
   @Patch(':id')
-  async renameVersion(@Param('id') id: string, @Body() body: RenameApplicationVersionRequest) {
-    try {
-      return await this.applicationVersionService.renameVersion(id, body);
-    } catch (error) {
-      if (isDatabaseConnectivityError(error)) throw error;
-      if (error instanceof ConflictException) throw error;
-      if (error instanceof Error && error.message) {
-        throw new HttpException(error.message, HttpStatus.BAD_REQUEST);
-      }
-      throw error;
-    }
+  renameVersion(@Param('id') id: string, @Body() body: RenameApplicationVersionRequest) {
+    return this.applicationVersionService.renameVersion(id, body);
   }
 
   @ApiOperation({
@@ -65,17 +51,8 @@ export class ApplicationVersionController {
   @ApiOkResponse({ type: ApplicationVersionCompositionResponse })
   @ApiResponse({ status: 404, description: 'ApplicationVersion не найдена' })
   @Get(':id/composition')
-  async getComposition(@Param('id') id: string) {
-    try {
-      return await this.applicationVersionService.getComposition(id);
-    } catch (error) {
-      if (isDatabaseConnectivityError(error)) throw error;
-      if (error instanceof NotFoundException) throw error;
-      if (error instanceof Error && error.message) {
-        throw new HttpException(error.message, HttpStatus.BAD_REQUEST);
-      }
-      throw error;
-    }
+  getComposition(@Param('id') id: string) {
+    return this.applicationVersionService.getComposition(id);
   }
 
   @ApiOperation({ summary: 'Базовый состав компонентов для мастера релиза' })
@@ -87,46 +64,19 @@ export class ApplicationVersionController {
   @ApiOperation({ summary: 'Предпросмотр последствий релиза или отката' })
   @ApiOkResponse({ type: ReleasePreviewResponseBody })
   @Post('release-preview')
-  async releasePreview(@Body() body: ReleasePreviewRequest) {
-    try {
-      return await this.applicationVersionService.releasePreview(body);
-    } catch (error) {
-      if (isDatabaseConnectivityError(error)) throw error;
-      if (error instanceof ConflictException) throw error;
-      if (error instanceof Error && error.message) {
-        throw new HttpException(error.message, HttpStatus.BAD_REQUEST);
-      }
-      throw error;
-    }
+  releasePreview(@Body() body: ReleasePreviewRequest) {
+    return this.applicationVersionService.releasePreview(body);
   }
 
   @ApiOperation({ summary: 'Выполнить релиз версии приложения' })
   @Post('release')
-  async release(@Body() body: ReleaseApplicationRequest) {
-    try {
-      return await this.applicationVersionService.release(body);
-    } catch (error) {
-      if (isDatabaseConnectivityError(error)) throw error;
-      if (error instanceof ConflictException) throw error;
-      if (error instanceof Error && error.message) {
-        throw new HttpException(error.message, HttpStatus.BAD_REQUEST);
-      }
-      throw error;
-    }
+  release(@Body() body: ReleaseApplicationRequest) {
+    return this.applicationVersionService.release(body);
   }
 
   @ApiOperation({ summary: 'Откат к предыдущему составу' })
   @Post('revert')
-  async revert(@Body() body: RevertApplicationRequest) {
-    try {
-      return await this.applicationVersionService.revert(body);
-    } catch (error) {
-      if (isDatabaseConnectivityError(error)) throw error;
-      if (error instanceof ConflictException) throw error;
-      if (error instanceof Error && error.message) {
-        throw new HttpException(error.message, HttpStatus.BAD_REQUEST);
-      }
-      throw error;
-    }
+  revert(@Body() body: RevertApplicationRequest) {
+    return this.applicationVersionService.revert(body);
   }
 }
