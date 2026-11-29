@@ -24,6 +24,7 @@ export function Units() {
   const [rowsLoaded, setRowsLoaded] = useState(false);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [editingUnit, setEditingUnit] = useState<UnitEntity | null>(null);
+  const [submitting, setSubmitting] = useState(false);
   const [form] = Form.useForm<{ name: string; description: string }>();
 
   const loadUnits = async () => {
@@ -83,8 +84,9 @@ export function Units() {
   };
 
   const handleSubmit = async (values: { name: string; description: string }) => {
+    if (submitting) return;
     clearError();
-
+    setSubmitting(true);
     try {
       if (editingUnit) {
         await unitsApi.update(editingUnit.id, values);
@@ -96,6 +98,8 @@ export function Units() {
       loadUnits();
     } catch (err: unknown) {
       reportFormError(err);
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -213,7 +217,7 @@ export function Units() {
           <Form.Item className="entity-modal-form__footer">
             <Space className="entity-modal-form__actions">
               <Button onClick={handleCloseDialog}>Отмена</Button>
-              <Button type="primary" htmlType="submit">
+              <Button type="primary" htmlType="submit" loading={submitting}>
                 {editingUnit ? 'Сохранить' : 'Создать'}
               </Button>
             </Space>

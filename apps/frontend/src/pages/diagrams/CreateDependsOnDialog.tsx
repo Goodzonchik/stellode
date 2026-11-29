@@ -79,6 +79,7 @@ export function CreateDependsOnDialog({
     ReadonlyArray<FeatureVersionRow>
   >([]);
   const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
   const [createAppField, setCreateAppField] = useState<
     'consumerApplicationId' | 'providerApplicationId' | null
   >(null);
@@ -243,6 +244,7 @@ export function CreateDependsOnDialog({
   };
 
   const submit = async (values: DependsOnFormValues) => {
+    if (submitting) return;
     setError(null);
     if (!connection) return setError('Нет данных соединения');
     const consumer = values.consumerCvId.trim();
@@ -258,6 +260,7 @@ export function CreateDependsOnDialog({
         'Заполните контекст consumer и provider: service, application, feature, feature version',
       );
     }
+    setSubmitting(true);
     try {
       await edgeApi.create({
         source: consumer,
@@ -272,6 +275,8 @@ export function CreateDependsOnDialog({
 
       setError(msg);
       showToast(msg, ToastVariant.Error);
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -440,7 +445,7 @@ export function CreateDependsOnDialog({
         <Form.Item className="entity-modal-form__footer">
           <Space className="entity-modal-form__actions">
             <Button onClick={close}>Отмена</Button>
-            <Button type="primary" htmlType="submit" disabled={!unitId}>
+            <Button type="primary" htmlType="submit" disabled={!unitId} loading={submitting}>
               Создать
             </Button>
           </Space>

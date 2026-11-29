@@ -47,6 +47,7 @@ export function Components() {
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
   const [editDialogOpen, setEditDialogOpen] = useState(false);
   const [editingComponent, setEditingComponent] = useState<ComponentNode | null>(null);
+  const [submitting, setSubmitting] = useState(false);
   const [form] = Form.useForm<ComponentEditFormValues>();
 
   const unitId = unit?.id;
@@ -138,14 +139,15 @@ export function Components() {
   };
 
   const handleSubmitEdit = async (values: ComponentEditFormValues) => {
+    if (submitting) return;
     clearError();
-
+    if (!unitId) {
+      setError('Нужен юнит');
+      return;
+    }
+    if (!editingComponent) return;
+    setSubmitting(true);
     try {
-      if (!unitId) {
-        setError('Нужен юнит');
-        return;
-      }
-      if (!editingComponent) return;
       const payload: UpdateComponentDto = {
         unitId,
         description: values.description || '',
@@ -158,6 +160,8 @@ export function Components() {
       loadComponents();
     } catch (err: unknown) {
       reportFormError(err, 'Не удалось сохранить компонент');
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -335,7 +339,7 @@ export function Components() {
           <Form.Item className="entity-modal-form__footer">
             <Space className="entity-modal-form__actions">
               <Button onClick={closeEditDialog}>Отмена</Button>
-              <Button type="primary" htmlType="submit">
+              <Button type="primary" htmlType="submit" loading={submitting}>
                 Сохранить
               </Button>
             </Space>

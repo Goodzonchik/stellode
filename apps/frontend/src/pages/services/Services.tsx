@@ -43,12 +43,14 @@ export function Services() {
   const [showArchiveOnly, setShowArchiveOnly] = useState(false);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [editingService, setEditingService] = useState<ServiceEntity | null>(null);
+  const [submitting, setSubmitting] = useState(false);
   const [form] = Form.useForm<{ name: string; description: string }>();
   const [manageFeaturesTarget, setManageFeaturesTarget] = useState<ManageFeaturesTarget | null>(
     null,
   );
   const [archiveTarget, setArchiveTarget] = useState<{ id: string; name: string } | null>(null);
   const [unarchiveTarget, setUnarchiveTarget] = useState<{ id: string; name: string } | null>(null);
+  const [archiveSubmitting, setArchiveSubmitting] = useState(false);
 
   const unitId = unit?.id;
   const navigate = useNavigate();
@@ -161,6 +163,7 @@ export function Services() {
   };
 
   const handleSubmit = async (values: { name: string; description: string }) => {
+    if (submitting) return;
     clearError();
 
     const effectiveUnitId = unitId || '';
@@ -169,6 +172,7 @@ export function Services() {
       return;
     }
 
+    setSubmitting(true);
     try {
       if (editingService) {
         const payload: UpdateServiceDto = {
@@ -188,12 +192,15 @@ export function Services() {
       void loadUnitLists();
     } catch (err: unknown) {
       reportFormError(err, 'Не удалось сохранить услугу');
+    } finally {
+      setSubmitting(false);
     }
   };
 
   const handleConfirmArchive = async () => {
-    if (!archiveTarget) return;
+    if (!archiveTarget || archiveSubmitting) return;
     clearError();
+    setArchiveSubmitting(true);
     try {
       await servicesApi.archive(archiveTarget.id);
       showToast('Услуга заархивирована', ToastVariant.Success);
@@ -201,12 +208,15 @@ export function Services() {
       void loadUnitLists();
     } catch (err: unknown) {
       reportFormError(err, 'Не удалось заархивировать услугу');
+    } finally {
+      setArchiveSubmitting(false);
     }
   };
 
   const handleConfirmUnarchive = async () => {
-    if (!unarchiveTarget) return;
+    if (!unarchiveTarget || archiveSubmitting) return;
     clearError();
+    setArchiveSubmitting(true);
     try {
       await servicesApi.unarchive(unarchiveTarget.id);
       showToast('Услуга возвращена из архива', ToastVariant.Success);
@@ -214,6 +224,8 @@ export function Services() {
       void loadUnitLists();
     } catch (err: unknown) {
       reportFormError(err, 'Не удалось вернуть услугу из архива');
+    } finally {
+      setArchiveSubmitting(false);
     }
   };
 
@@ -366,7 +378,7 @@ export function Services() {
           <Form.Item className="entity-modal-form__footer">
             <Space className="entity-modal-form__actions">
               <Button onClick={handleCloseDialog}>Отмена</Button>
-              <Button type="primary" htmlType="submit">
+              <Button type="primary" htmlType="submit" loading={submitting}>
                 {editingService ? 'Сохранить' : 'Создать'}
               </Button>
             </Space>
@@ -406,7 +418,13 @@ export function Services() {
           >
             Отмена
           </Button>,
-          <Button key="archive" danger type="primary" onClick={() => void handleConfirmArchive()}>
+          <Button
+            key="archive"
+            danger
+            type="primary"
+            loading={archiveSubmitting}
+            onClick={() => void handleConfirmArchive()}
+          >
             Заархивировать
           </Button>,
         ]}
@@ -443,7 +461,12 @@ export function Services() {
           >
             Отмена
           </Button>,
-          <Button key="unarchive" type="primary" onClick={() => void handleConfirmUnarchive()}>
+          <Button
+            key="unarchive"
+            type="primary"
+            loading={archiveSubmitting}
+            onClick={() => void handleConfirmUnarchive()}
+          >
             Вернуть из архива
           </Button>,
         ]}

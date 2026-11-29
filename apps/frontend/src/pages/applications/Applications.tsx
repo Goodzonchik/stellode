@@ -30,6 +30,7 @@ export function Applications() {
   const [rowsLoaded, setRowsLoaded] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
   const [editingApp, setEditingApp] = useState<ApplicationEntity | null>(null);
+  const [submitting, setSubmitting] = useState(false);
   const [form] = Form.useForm<{ name: string; description: string }>();
 
   const unitId = unit?.id;
@@ -101,8 +102,9 @@ export function Applications() {
   };
 
   const handleSubmitEdit = async (values: { name: string; description: string }) => {
-    if (editingApp === null) return;
+    if (editingApp === null || submitting) return;
     clearError();
+    setSubmitting(true);
     try {
       const payload: UpdateApplicationDto = {
         name: values.name,
@@ -114,6 +116,8 @@ export function Applications() {
       void loadApplication();
     } catch (err: unknown) {
       reportFormError(err, 'Не удалось сохранить приложение');
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -237,7 +241,7 @@ export function Applications() {
           <Form.Item className="entity-modal-form__footer">
             <Space className="entity-modal-form__actions">
               <Button onClick={handleCloseEdit}>Отмена</Button>
-              <Button type="primary" htmlType="submit">
+              <Button type="primary" htmlType="submit" loading={submitting}>
                 Сохранить
               </Button>
             </Space>

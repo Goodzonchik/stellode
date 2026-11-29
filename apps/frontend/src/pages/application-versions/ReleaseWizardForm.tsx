@@ -33,6 +33,7 @@ export function ReleaseWizardForm(props: ReleaseWizardFormProps) {
   const [teamFilter, setTeamFilter] = useState('');
   const [addModalOpen, setAddModalOpen] = useState(false);
   const [applicationVersion, setApplicationVersion] = useState(props.suggestedApplicationVersion);
+  const [submitting, setSubmitting] = useState(false);
 
   const composition = useReleaseComposition({
     enabled: props.enabled,
@@ -68,6 +69,8 @@ export function ReleaseWizardForm(props: ReleaseWizardFormProps) {
   }, [composition.rowsOrderedForDisplay, nameFilter, teamFilter]);
 
   const release = async () => {
+    if (submitting) return;
+    setSubmitting(true);
     try {
       const payload: {
         applicationId: string;
@@ -88,6 +91,8 @@ export function ReleaseWizardForm(props: ReleaseWizardFormProps) {
     } catch (errorValue: unknown) {
       const message = readMessage(errorValue) || 'Релиз не выполнен';
       showToast(message, ToastVariant.Error);
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -201,6 +206,7 @@ export function ReleaseWizardForm(props: ReleaseWizardFormProps) {
           onBack={() => setStep(2)}
           onCancel={props.onCancel}
           onRelease={() => void release()}
+          submitting={submitting}
         />
       ) : null}
     </div>

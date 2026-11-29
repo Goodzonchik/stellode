@@ -47,6 +47,7 @@ export function Features() {
   const [services, setServices] = useState<Pick<ServiceEntity, 'id' | 'name'>[]>([]);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [editingFeature, setEditingFeature] = useState<Feature | null>(null);
+  const [submitting, setSubmitting] = useState(false);
   const [form] = Form.useForm<FeatureFormValues>();
 
   const unitId = unit?.id;
@@ -152,8 +153,9 @@ export function Features() {
   };
 
   const handleSubmit = async (values: FeatureFormValues) => {
+    if (submitting) return;
     clearError();
-
+    setSubmitting(true);
     try {
       if (editingFeature) {
         const payload: UpdateFeatureDto = {
@@ -176,6 +178,8 @@ export function Features() {
       loadFeatures();
     } catch (err: unknown) {
       reportFormError(err, 'Не удалось сохранить фичу');
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -303,7 +307,7 @@ export function Features() {
           <Form.Item className="entity-modal-form__footer">
             <Space className="entity-modal-form__actions">
               <Button onClick={handleCloseDialog}>Отмена</Button>
-              <Button type="primary" htmlType="submit">
+              <Button type="primary" htmlType="submit" loading={submitting}>
                 {editingFeature ? 'Сохранить' : 'Создать'}
               </Button>
             </Space>

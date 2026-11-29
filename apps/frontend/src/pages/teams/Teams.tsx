@@ -22,6 +22,7 @@ export function Teams() {
   const [rowsLoaded, setRowsLoaded] = useState(false);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [editingTeam, setEditingTeam] = useState<TeamEntity | null>(null);
+  const [submitting, setSubmitting] = useState(false);
   const [form] = Form.useForm<{ name: string; description: string }>();
 
   const unitId = unit?.id;
@@ -100,6 +101,7 @@ export function Teams() {
   };
 
   const handleSubmit = async (values: { name: string; description: string }) => {
+    if (submitting) return;
     clearError();
 
     const effectiveUnitId = unitId || '';
@@ -108,6 +110,7 @@ export function Teams() {
       return;
     }
 
+    setSubmitting(true);
     try {
       if (editingTeam) {
         const payload: UpdateTeamDto = {
@@ -128,6 +131,8 @@ export function Teams() {
       loadTeams();
     } catch (err: unknown) {
       reportFormError(err, 'Не удалось сохранить команду');
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -219,7 +224,7 @@ export function Teams() {
           <Form.Item className="entity-modal-form__footer">
             <Space className="entity-modal-form__actions">
               <Button onClick={handleCloseDialog}>Отмена</Button>
-              <Button type="primary" htmlType="submit">
+              <Button type="primary" htmlType="submit" loading={submitting}>
                 {editingTeam ? 'Сохранить' : 'Создать'}
               </Button>
             </Space>

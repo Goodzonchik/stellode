@@ -58,6 +58,7 @@ export function ComponentCreateDialog({
   const [applications, setApplications] = useState<ApplicationEntity[]>([]);
   const [createAppOpen, setCreateAppOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
     if (!isOpen || !unitId) return;
@@ -104,6 +105,7 @@ export function ComponentCreateDialog({
   };
 
   const submit = async (values: ComponentCreateFormState) => {
+    if (submitting) return;
     setError(null);
     if (!unitId) {
       setError('Нужен юнит');
@@ -113,6 +115,7 @@ export function ComponentCreateDialog({
       setError('Выберите или создайте приложение');
       return;
     }
+    setSubmitting(true);
     try {
       const created = await componentsApi.create({
         unitId,
@@ -134,6 +137,8 @@ export function ComponentCreateDialog({
       const msg = getErrorMessage(err, 'Не удалось создать компонент');
       setError(msg);
       showToast(msg, ToastVariant.Error);
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -232,7 +237,7 @@ export function ComponentCreateDialog({
           <Form.Item className="entity-modal-form__footer">
             <Space className="entity-modal-form__actions">
               <Button onClick={close}>Отмена</Button>
-              <Button type="primary" htmlType="submit">
+              <Button type="primary" htmlType="submit" loading={submitting}>
                 Создать
               </Button>
             </Space>

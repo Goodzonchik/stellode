@@ -24,6 +24,7 @@ export type ReleaseConfirmationStepProps = {
   onBack: () => void;
   onCancel: () => void;
   onRelease: () => void;
+  submitting: boolean;
 };
 
 const formatConfirmRow = (
@@ -168,7 +169,12 @@ export function ReleaseConfirmationStep(props: ReleaseConfirmationStepProps) {
         <Button htmlType="button" onClick={props.onCancel}>
           Отмена
         </Button>
-        <Button htmlType="button" type="primary" onClick={props.onRelease}>
+        <Button
+          htmlType="button"
+          type="primary"
+          loading={props.submitting}
+          onClick={props.onRelease}
+        >
           Выпустить
         </Button>
       </Space>
