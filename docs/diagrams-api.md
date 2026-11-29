@@ -104,12 +104,6 @@
 - Раскладка: `orientGraphByLayerOrder` с `DIAGRAM_LAYER_ORDERS.feature` — слои слева направо: Unit → Team → Application → Feature → Service (Component·версия внутри контейнера Application). Полный граф с `Team` / `MAINTAINS` всегда в ответе; скрытие команд и cross-unit — только на SPA (чекбоксы «Команды» / «Связь с другим юнитом», [ui-spec §5.4](./frontend/ui-spec.md)). На SPA ноды Feature / FeatureVersion / Service и **все** `Unit` с холста скрываются (контекст фичи — в заголовке; cross-unit hint — tooltip у `?`).
 - **Сравнение версий** на SPA: предшественник резолвится из `inheritedFromId` списка `POST /api/feature-versions` (Swagger `/api/docs`); второй снимок — повторный вызов этого же `GET` для предшественника; diff и подсветка — только на клиенте ([diagrams-frontend.md](./diagrams-frontend.md), [ui-spec §5.4](./frontend/ui-spec.md)).
 
-## `GET /api/components/:id`
-
-Возвращает одну сущность `Component` по `id`, в том же виде, что и элементы списка из `POST /api/components`: поля ноды графа плюс `team` (первый из `MAINTAINS`).
-
-При отсутствии ноды ответ — `null` (как у `GET /api/features/:id` и др.).
-
 ## См. также
 
 - [ui-spec.md §5](./frontend/ui-spec.md) — сценарии диаграмм.

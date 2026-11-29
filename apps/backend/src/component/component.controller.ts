@@ -2,7 +2,6 @@ import { ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { ComponentWithTeamResponse } from '../swagger/component-with-team-response';
 import {
   Controller,
-  Get,
   Post,
   Put,
   Delete,
@@ -52,13 +51,6 @@ export class ComponentController {
       throw new HttpException('teamId is required', HttpStatus.BAD_REQUEST);
     }
     return this.componentService.create(createComponentDto);
-  }
-
-  @ApiOperation({ summary: 'Получить компонент по id' })
-  @ApiOkResponse({ type: ComponentWithTeamResponse })
-  @Get(':id')
-  findOne(@Param('id') id: string) {
-    return this.componentService.findOne(id);
   }
 
   @ApiOperation({ summary: 'Обновить компонент' })
