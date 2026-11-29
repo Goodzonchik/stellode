@@ -4,6 +4,8 @@ import { componentsApi } from '../../api/components-api';
 import { teamsApi } from '../../api/teams-api';
 import { Alert, Button, Form, Input, Modal, Select, Space, Table, Typography } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
+import { ParentDeleteModal } from '../../common/deletion-blocked/ParentDeleteModal';
+import { useParentDelete } from '../../common/deletion-blocked/use-parent-delete';
 import { resolveUnitScopedHighlightMismatch } from '../../common/list-highlight/resolve-unit-scoped-highlight-mismatch';
 import { useListRowHighlight } from '../../common/list-highlight/use-list-row-highlight';
 import { ToastVariant, useToast } from '../../hooks/useToast';
@@ -49,12 +51,6 @@ export function Components() {
 
   const unitId = unit?.id;
 
-  useEffect(() => {
-    if (!unitId) return;
-    loadComponents();
-    loadTeams();
-  }, [unitId]);
-
   const loadComponents = async () => {
     if (!unitId) return;
     await runListLoad({
@@ -64,6 +60,21 @@ export function Components() {
       logLabel: 'components',
     });
   };
+
+  const parentDelete = useParentDelete({
+    remove: componentsApi.remove,
+    onSuccess: () => {
+      showToast('Компонент удалён', ToastVariant.Success);
+      void loadComponents();
+    },
+    onUnexpectedError: (err) => toastError(err, 'Не удалось удалить компонент'),
+  });
+
+  useEffect(() => {
+    if (!unitId) return;
+    void loadComponents();
+    void loadTeams();
+  }, [unitId]);
 
   const rowIds = useMemo(
     () => new Set(components.map((component) => component.id)),
@@ -150,20 +161,6 @@ export function Components() {
     }
   };
 
-  const handleDelete = async (id: string) => {
-    if (!confirm('Удалить этот компонент?')) {
-      return;
-    }
-
-    try {
-      await componentsApi.remove(id);
-      showToast('Компонент удалён', ToastVariant.Success);
-      loadComponents();
-    } catch (err: unknown) {
-      toastError(err, 'Не удалось удалить компонент');
-    }
-  };
-
   const teamSelectOptions = teams.map((team) => ({ value: team.id, label: team.name }));
 
   const columns: ColumnsType<ComponentNode> = [
@@ -216,7 +213,16 @@ export function Components() {
           <Button htmlType="button" onClick={() => openEditDialog(component)}>
             Изменить
           </Button>
-          <Button htmlType="button" danger onClick={() => void handleDelete(component.id)}>
+          <Button
+            htmlType="button"
+            danger
+            onClick={() =>
+              parentDelete.openDelete({
+                id: component.id,
+                label: component.name || component.id,
+              })
+            }
+          >
             Удалить
           </Button>
         </div>
@@ -336,6 +342,17 @@ export function Components() {
           </Form.Item>
         </Form>
       </Modal>
+
+      <ParentDeleteModal
+        open={parentDelete.open}
+        title="Удалить компонент"
+        entityLabel={parentDelete.entityLabel}
+        warning={parentDelete.warning}
+        blocking={parentDelete.blocking}
+        confirmLoading={parentDelete.confirmLoading}
+        onCancel={parentDelete.closeDelete}
+        onConfirm={() => void parentDelete.confirmDelete()}
+      />
     </section>
   );
 }

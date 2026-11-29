@@ -3,6 +3,8 @@ import { useNavigate } from 'react-router-dom';
 import { Alert, Button, Form, Input, Modal, Space, Table, Tag } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { unitsApi } from '../../api/units-api';
+import { ParentDeleteModal } from '../../common/deletion-blocked/ParentDeleteModal';
+import { useParentDelete } from '../../common/deletion-blocked/use-parent-delete';
 import { LIST_HIGHLIGHT_ROW_CLASS } from '../../common/list-highlight/list-highlight-row-class';
 import { useListRowHighlight } from '../../common/list-highlight/use-list-row-highlight';
 import { ToastVariant, useToast } from '../../hooks/useToast';
@@ -24,10 +26,6 @@ export function Units() {
   const [editingUnit, setEditingUnit] = useState<UnitEntity | null>(null);
   const [form] = Form.useForm<{ name: string; description: string }>();
 
-  useEffect(() => {
-    loadUnits();
-  }, []);
-
   const loadUnits = async () => {
     await runListLoad({
       load: () => unitsApi.list(),
@@ -36,6 +34,19 @@ export function Units() {
       logLabel: 'units',
     });
   };
+
+  const parentDelete = useParentDelete({
+    remove: unitsApi.remove,
+    onSuccess: () => {
+      showToast('Юнит удалён', ToastVariant.Success);
+      void loadUnits();
+    },
+    onUnexpectedError: (err) => toastError(err),
+  });
+
+  useEffect(() => {
+    void loadUnits();
+  }, []);
 
   const rowIds = useMemo(() => new Set(units.map((unit) => unit.id)), [units]);
 
@@ -88,18 +99,6 @@ export function Units() {
     }
   };
 
-  const handleDelete = async (id: string) => {
-    if (!confirm('Удалить этот юнит?')) return;
-
-    try {
-      await unitsApi.remove(id);
-      showToast('Юнит удалён', ToastVariant.Success);
-      loadUnits();
-    } catch (err: unknown) {
-      toastError(err);
-    }
-  };
-
   const handleSetMain = (unit: UnitEntity) => {
     setUnit(unit);
     loadUnits();
@@ -144,7 +143,13 @@ export function Units() {
           <Button htmlType="button" onClick={() => handleOpenDialog(unit)}>
             Изменить
           </Button>
-          <Button htmlType="button" danger onClick={() => void handleDelete(unit.id)}>
+          <Button
+            htmlType="button"
+            danger
+            onClick={() =>
+              parentDelete.openDelete({ id: unit.id, label: unit.name || unit.id })
+            }
+          >
             Удалить
           </Button>
         </div>
@@ -215,6 +220,17 @@ export function Units() {
           </Form.Item>
         </Form>
       </Modal>
+
+      <ParentDeleteModal
+        open={parentDelete.open}
+        title="Удалить юнит"
+        entityLabel={parentDelete.entityLabel}
+        warning={parentDelete.warning}
+        blocking={parentDelete.blocking}
+        confirmLoading={parentDelete.confirmLoading}
+        onCancel={parentDelete.closeDelete}
+        onConfirm={() => void parentDelete.confirmDelete()}
+      />
     </section>
   );
 }

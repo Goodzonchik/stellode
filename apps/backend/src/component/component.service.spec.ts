@@ -192,4 +192,67 @@ describe('ComponentService', () => {
       expect(read).not.toHaveBeenCalled();
     });
   });
+
+  describe('remove', () => {
+    it('blocks when HAS_VERSION exists', async () => {
+      const read = jest.fn().mockResolvedValue({
+        records: [
+          {
+            get: (key: string) =>
+              key === 'links'
+                ? [
+                    {
+                      relationType: 'HAS_VERSION',
+                      direction: 'outgoing',
+                      targetId: 'cv1',
+                      targetKind: 'ComponentVersion',
+                      targetName: '1',
+                    },
+                  ]
+                : undefined,
+          },
+        ],
+      });
+      const { service } = await setup(read);
+      await expect(service.remove('c1')).rejects.toThrow(BadRequestException);
+    });
+
+    it('deletes draft then component when only HAS_DRAFT without blockers', async () => {
+      const read = jest
+        .fn()
+        .mockResolvedValueOnce({
+          records: [
+            {
+              get: (key: string) =>
+                key === 'links'
+                  ? [
+                      {
+                        relationType: 'HAS_DRAFT',
+                        direction: 'outgoing',
+                        targetId: 'cv-draft',
+                        targetKind: 'ComponentVersion',
+                        targetName: '1',
+                      },
+                    ]
+                  : undefined,
+            },
+          ],
+        })
+        .mockResolvedValueOnce({
+          records: [
+            {
+              get: (key: string) => {
+                if (key === 'id') return 'cv-draft';
+                if (key === 'incoming' || key === 'outgoing') return [null];
+                return undefined;
+              },
+            },
+          ],
+        });
+      const write = jest.fn().mockResolvedValue({ records: [] });
+      const { service } = await setup(read, write);
+      await expect(service.remove('c1')).resolves.toEqual({ id: 'c1' });
+      expect(write).toHaveBeenCalled();
+    });
+  });
 });

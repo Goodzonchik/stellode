@@ -1,4 +1,4 @@
-import { NotFoundException } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { Neo4jService } from '../neo4j/neo4j.service';
 import { ServiceService } from './service.service';
@@ -82,6 +82,53 @@ describe('ServiceService', () => {
         status: bare.status,
       });
       expect(write).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('delete', () => {
+    it('throws when service missing', async () => {
+      const read = jest.fn().mockResolvedValue({ records: [] });
+      const { service } = await setup(read);
+      await expect(service.delete('missing')).rejects.toThrow(NotFoundException);
+    });
+
+    it('deletes when no aggregates', async () => {
+      const read = jest
+        .fn()
+        .mockResolvedValueOnce({ records: [mkServiceRecord(svcProps({ status: 'active' }))] })
+        .mockResolvedValueOnce({
+          records: [{ get: (key: string) => (key === 'outgoing' ? [null] : undefined) }],
+        });
+      const write = jest.fn().mockResolvedValue({ records: [] });
+      const { service } = await setup(read, write);
+      await expect(service.delete('s1')).resolves.toEqual({ id: 's1' });
+      expect(write).toHaveBeenCalled();
+    });
+
+    it('blocks when aggregates exist', async () => {
+      const read = jest
+        .fn()
+        .mockResolvedValueOnce({ records: [mkServiceRecord(svcProps({ status: 'active' }))] })
+        .mockResolvedValueOnce({
+          records: [
+            {
+              get: (key: string) =>
+                key === 'outgoing'
+                  ? [
+                      {
+                        relationType: 'AGGREGATES',
+                        direction: 'outgoing',
+                        targetId: 'f1',
+                        targetKind: 'Feature',
+                        targetName: 'F',
+                      },
+                    ]
+                  : undefined,
+            },
+          ],
+        });
+      const { service } = await setup(read);
+      await expect(service.delete('s1')).rejects.toThrow(BadRequestException);
     });
   });
 });

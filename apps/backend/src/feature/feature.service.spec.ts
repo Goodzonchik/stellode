@@ -1,3 +1,4 @@
+import { BadRequestException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { Neo4jService } from '../neo4j/neo4j.service';
 import { FeatureService } from './feature.service';
@@ -87,6 +88,71 @@ describe('FeatureService', () => {
           services: [],
         },
       ]);
+    });
+  });
+
+  describe('delete', () => {
+    it('blocks when HAS_VERSION exists', async () => {
+      const read = jest.fn().mockResolvedValue({
+        records: [
+          {
+            get: (key: string) =>
+              key === 'links'
+                ? [
+                    {
+                      relationType: 'HAS_VERSION',
+                      direction: 'outgoing',
+                      targetId: 'fv1',
+                      targetKind: 'FeatureVersion',
+                      targetName: '1',
+                      status: 'active',
+                    },
+                  ]
+                : undefined,
+          },
+        ],
+      });
+      const { service } = await setup(read);
+      await expect(service.delete('f1')).rejects.toThrow(BadRequestException);
+    });
+
+    it('deletes draft then feature when only HAS_DRAFT', async () => {
+      const read = jest
+        .fn()
+        .mockResolvedValueOnce({
+          records: [
+            {
+              get: (key: string) =>
+                key === 'links'
+                  ? [
+                      {
+                        relationType: 'HAS_DRAFT',
+                        direction: 'outgoing',
+                        targetId: 'fv-draft',
+                        targetKind: 'FeatureVersion',
+                        targetName: '1',
+                        status: 'draft',
+                      },
+                    ]
+                  : undefined,
+            },
+          ],
+        })
+        .mockResolvedValueOnce({
+          records: [
+            {
+              get: (key: string) => {
+                if (key === 'id') return 'fv-draft';
+                if (key === 'incoming' || key === 'outgoing') return [null];
+                return undefined;
+              },
+            },
+          ],
+        });
+      const write = jest.fn().mockResolvedValue({ records: [] });
+      const { service } = await setup(read, write);
+      await expect(service.delete('f1')).resolves.toEqual({ id: 'f1' });
+      expect(write.mock.calls.length).toBeGreaterThanOrEqual(2);
     });
   });
 });

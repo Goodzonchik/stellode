@@ -2,6 +2,8 @@ import { useState, useEffect, useCallback, useMemo } from 'react';
 import { Alert, Button, Form, Input, Modal, Space, Table } from 'antd';
 import { applicationsApi } from '../../api/applications-api';
 import type { ColumnsType } from 'antd/es/table';
+import { ParentDeleteModal } from '../../common/deletion-blocked/ParentDeleteModal';
+import { useParentDelete } from '../../common/deletion-blocked/use-parent-delete';
 import { resolveUnitScopedHighlightMismatch } from '../../common/list-highlight/resolve-unit-scoped-highlight-mismatch';
 import { useListRowHighlight } from '../../common/list-highlight/use-list-row-highlight';
 import { ToastVariant, useToast } from '../../hooks/useToast';
@@ -33,11 +35,6 @@ export function Applications() {
   const unitId = unit?.id;
   const navigate = useNavigate();
 
-  useEffect(() => {
-    if (!unitId) return;
-    void loadApplication();
-  }, [unitId]);
-
   const loadApplication = async () => {
     if (!unitId) return;
     await runListLoad({
@@ -50,6 +47,20 @@ export function Applications() {
       logLabel: 'application',
     });
   };
+
+  const parentDelete = useParentDelete({
+    remove: applicationsApi.remove,
+    onSuccess: () => {
+      showToast('Приложение удалено', ToastVariant.Success);
+      void loadApplication();
+    },
+    onUnexpectedError: (err) => toastError(err, 'Не удалось удалить приложение'),
+  });
+
+  useEffect(() => {
+    if (!unitId) return;
+    void loadApplication();
+  }, [unitId]);
 
   const rowIds = useMemo(
     () => new Set(application.map((app) => app.id)),
@@ -106,20 +117,6 @@ export function Applications() {
     }
   };
 
-  const handleDelete = async (id: string) => {
-    if (!confirm('Удалить это приложение?')) {
-      return;
-    }
-
-    try {
-      await applicationsApi.remove(id);
-      showToast('Приложение удалено', ToastVariant.Success);
-      void loadApplication();
-    } catch (err: unknown) {
-      toastError(err, 'Не удалось удалить приложение');
-    }
-  };
-
   const columns: ColumnsType<ApplicationListItem> = [
     {
       key: 'name',
@@ -169,7 +166,13 @@ export function Applications() {
           <Button htmlType="button" onClick={() => setEditingApp(app)}>
             Изменить
           </Button>
-          <Button htmlType="button" danger onClick={() => void handleDelete(app.id)}>
+          <Button
+            htmlType="button"
+            danger
+            onClick={() =>
+              parentDelete.openDelete({ id: app.id, label: app.name || app.id })
+            }
+          >
             Удалить
           </Button>
         </div>
@@ -241,6 +244,17 @@ export function Applications() {
           </Form.Item>
         </Form>
       </Modal>
+
+      <ParentDeleteModal
+        open={parentDelete.open}
+        title="Удалить приложение"
+        entityLabel={parentDelete.entityLabel}
+        warning={parentDelete.warning}
+        blocking={parentDelete.blocking}
+        confirmLoading={parentDelete.confirmLoading}
+        onCancel={parentDelete.closeDelete}
+        onConfirm={() => void parentDelete.confirmDelete()}
+      />
     </section>
   );
 }

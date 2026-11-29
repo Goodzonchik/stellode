@@ -4,17 +4,20 @@ import { featureVersionsApi } from '../../api/feature-versions-api';
 import { featuresApi } from '../../api/features-api';
 import { servicesApi } from '../../api/services-api';
 import type { ColumnsType } from 'antd/es/table';
+import { ParentDeleteModal } from '../../common/deletion-blocked/ParentDeleteModal';
+import { useParentDelete } from '../../common/deletion-blocked/use-parent-delete';
 import { resolveUnitScopedHighlightMismatch } from '../../common/list-highlight/resolve-unit-scoped-highlight-mismatch';
 import { useListRowHighlight } from '../../common/list-highlight/use-list-row-highlight';
 import { ToastVariant, useToast } from '../../hooks/useToast';
 import { useCrudPageFeedback } from '../../hooks/useCrudPageFeedback';
 import { useUnit } from '../../context/UnitContext';
 import { useNavigate } from 'react-router-dom';
-import type {
-  CreateFeatureDto,
-  FeatureWithServices,
-  ServiceEntity,
-  UpdateFeatureDto,
+import {
+  VersionStatus,
+  type CreateFeatureDto,
+  type FeatureWithServices,
+  type ServiceEntity,
+  type UpdateFeatureDto,
 } from '@stellode/models';
 import type { FeatureVersionLegendRow } from '../diagrams/feature-version-legend-row';
 import { resolveDefaultFeatureVersionId } from '../diagrams/resolve-default-feature-version-id';
@@ -49,12 +52,6 @@ export function Features() {
   const unitId = unit?.id;
   const navigate = useNavigate();
 
-  useEffect(() => {
-    if (!unitId) return;
-    void loadFeatures();
-    void loadServices();
-  }, [unitId]);
-
   const loadFeatures = async () => {
     if (!unitId) return;
     await runListLoad({
@@ -64,6 +61,21 @@ export function Features() {
       logLabel: 'features',
     });
   };
+
+  const parentDelete = useParentDelete({
+    remove: featuresApi.remove,
+    onSuccess: () => {
+      showToast('Фича удалена', ToastVariant.Success);
+      void loadFeatures();
+    },
+    onUnexpectedError: (err) => toastError(err, 'Не удалось удалить фичу'),
+  });
+
+  useEffect(() => {
+    if (!unitId) return;
+    void loadFeatures();
+    void loadServices();
+  }, [unitId]);
 
   const rowIds = useMemo(() => new Set(features.map((feature) => feature.id)), [features]);
 
@@ -167,18 +179,23 @@ export function Features() {
     }
   };
 
-  const handleDelete = async (id: string) => {
-    if (!confirm('Удалить эту фичу?')) {
-      return;
-    }
-
+  const requestDeleteFeature = async (feature: Feature) => {
+    let warning: string | null = null;
     try {
-      await featuresApi.remove(id);
-      showToast('Фича удалена', ToastVariant.Success);
-      loadFeatures();
-    } catch (err: unknown) {
-      toastError(err, 'Не удалось удалить фичу');
+      const versions = await featureVersionsApi.list(feature.id);
+      const draft = versions.find((row) => row.status === VersionStatus.Draft);
+      if (draft !== undefined && (draft.componentCount ?? 0) > 0) {
+        warning =
+          'Черновик не пустой: есть связанные USES_COMPONENT_VERSION. При удалении состав черновика будет снят.';
+      }
+    } catch {
+      warning = null;
     }
+    parentDelete.openDelete({
+      id: feature.id,
+      label: feature.name || feature.id,
+      warning,
+    });
   };
 
   const serviceCheckboxOptions = services.map((s) => ({ label: s.name, value: s.id }));
@@ -216,7 +233,11 @@ export function Features() {
           <Button htmlType="button" onClick={() => handleOpenDialog(feature)}>
             Изменить
           </Button>
-          <Button htmlType="button" danger onClick={() => void handleDelete(feature.id)}>
+          <Button
+            htmlType="button"
+            danger
+            onClick={() => void requestDeleteFeature(feature)}
+          >
             Удалить
           </Button>
         </div>
@@ -289,6 +310,17 @@ export function Features() {
           </Form.Item>
         </Form>
       </Modal>
+
+      <ParentDeleteModal
+        open={parentDelete.open}
+        title="Удалить фичу"
+        entityLabel={parentDelete.entityLabel}
+        warning={parentDelete.warning}
+        blocking={parentDelete.blocking}
+        confirmLoading={parentDelete.confirmLoading}
+        onCancel={parentDelete.closeDelete}
+        onConfirm={() => void parentDelete.confirmDelete()}
+      />
     </section>
   );
 }

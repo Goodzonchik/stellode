@@ -1,8 +1,10 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
-import { Alert, Button, Form, Input, Modal, Space, Table, Tag } from 'antd';
+import { Alert, Button, Form, Input, Modal, Space, Switch, Table, Tag } from 'antd';
 import { featuresApi } from '../../api/features-api';
 import { servicesApi } from '../../api/services-api';
 import type { ColumnsType } from 'antd/es/table';
+import { ParentDeleteModal } from '../../common/deletion-blocked/ParentDeleteModal';
+import { useParentDelete } from '../../common/deletion-blocked/use-parent-delete';
 import { resolveUnitScopedHighlightMismatch } from '../../common/list-highlight/resolve-unit-scoped-highlight-mismatch';
 import { useListRowHighlight } from '../../common/list-highlight/use-list-row-highlight';
 import { ToastVariant, useToast } from '../../hooks/useToast';
@@ -32,11 +34,13 @@ type UnitListsPayload = {
 
 export function Services() {
   const { showToast } = useToast();
-  const { error, setError, clearError, reportFormError, runListLoad } = useCrudPageFeedback();
+  const { error, setError, clearError, reportFormError, toastError, runListLoad } =
+    useCrudPageFeedback();
   const { unit } = useUnit();
   const [services, setServices] = useState<ServiceEntity[]>([]);
   const [rowsLoaded, setRowsLoaded] = useState(false);
   const [features, setFeatures] = useState<FeatureRow[]>([]);
+  const [showArchiveOnly, setShowArchiveOnly] = useState(false);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [editingService, setEditingService] = useState<ServiceEntity | null>(null);
   const [form] = Form.useForm<{ name: string; description: string }>();
@@ -50,6 +54,14 @@ export function Services() {
   const navigate = useNavigate();
 
   const isServiceArchived = (service: ServiceEntity): boolean => service.status === 'archive';
+
+  const visibleServices = useMemo(
+    () =>
+      services.filter((service) =>
+        showArchiveOnly ? isServiceArchived(service) : !isServiceArchived(service),
+      ),
+    [services, showArchiveOnly],
+  );
 
   const featuresByServiceId = useMemo(() => {
     const m = new Map<string, FeatureRow[]>();
@@ -82,12 +94,24 @@ export function Services() {
     });
   }, [unitId, runListLoad]);
 
+  const parentDelete = useParentDelete({
+    remove: servicesApi.remove,
+    onSuccess: () => {
+      showToast('Услуга удалена', ToastVariant.Success);
+      void loadUnitLists();
+    },
+    onUnexpectedError: (err) => toastError(err, 'Не удалось удалить услугу'),
+  });
+
   useEffect(() => {
     if (!unitId) return;
     void loadUnitLists();
   }, [unitId, loadUnitLists]);
 
-  const rowIds = useMemo(() => new Set(services.map((service) => service.id)), [services]);
+  const rowIds = useMemo(
+    () => new Set(visibleServices.map((service) => service.id)),
+    [visibleServices],
+  );
 
   const onHighlightMismatch = useCallback(
     (payload: { highlightId: string; ctx: Readonly<Record<string, string>> }) => {
@@ -265,6 +289,18 @@ export function Services() {
                 </Button>
               </>
             )}
+            <Button
+              htmlType="button"
+              danger
+              onClick={() =>
+                parentDelete.openDelete({
+                  id: service.id,
+                  label: service.name || service.id,
+                })
+              }
+            >
+              Удалить
+            </Button>
           </div>
         );
       },
@@ -280,9 +316,16 @@ export function Services() {
         </Button>
       </header>
 
+      <div className="app-filters">
+        <label className="app-filter-switch">
+          <Switch checked={showArchiveOnly} onChange={setShowArchiveOnly} />
+          <span>Архив</span>
+        </label>
+      </div>
+
       <Table<ServiceEntity>
         columns={columns}
-        dataSource={services}
+        dataSource={visibleServices}
         rowKey={(service) => service.id}
         rowClassName={(service) => rowClassName(service.id)}
         pagination={false}
@@ -419,6 +462,17 @@ export function Services() {
           описания и управление фичами в составе услуги.
         </p>
       </Modal>
+
+      <ParentDeleteModal
+        open={parentDelete.open}
+        title="Удалить услугу"
+        entityLabel={parentDelete.entityLabel}
+        warning={parentDelete.warning}
+        blocking={parentDelete.blocking}
+        confirmLoading={parentDelete.confirmLoading}
+        onCancel={parentDelete.closeDelete}
+        onConfirm={() => void parentDelete.confirmDelete()}
+      />
     </section>
   );
 }

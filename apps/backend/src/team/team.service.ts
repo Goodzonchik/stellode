@@ -8,6 +8,7 @@ import {
   normalizeEntityName,
 } from '../common/entity-name';
 import { getGraphNodeProperties } from '../common/graph-node-properties';
+import { assertNoOutgoingRelations } from '../common/parent-delete';
 import { Neo4jService, type GraphNode } from '../neo4j/neo4j.service';
 
 const toTeamDto = (node: GraphNode) => {
@@ -114,6 +115,12 @@ export class TeamService {
   }
 
   async delete(id: string) {
+    await assertNoOutgoingRelations({
+      neo4jService: this.neo4jService,
+      label: 'Team',
+      id,
+      entity: 'team',
+    });
     const query = `
       MATCH (team:Team {id: $id})
       DETACH DELETE team

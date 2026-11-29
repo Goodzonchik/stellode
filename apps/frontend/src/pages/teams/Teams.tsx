@@ -2,6 +2,8 @@ import { useState, useEffect, useCallback, useMemo } from 'react';
 import { Alert, Button, Form, Input, Modal, Space, Table } from 'antd';
 import { teamsApi } from '../../api/teams-api';
 import type { ColumnsType } from 'antd/es/table';
+import { ParentDeleteModal } from '../../common/deletion-blocked/ParentDeleteModal';
+import { useParentDelete } from '../../common/deletion-blocked/use-parent-delete';
 import { resolveUnitScopedHighlightMismatch } from '../../common/list-highlight/resolve-unit-scoped-highlight-mismatch';
 import { useListRowHighlight } from '../../common/list-highlight/use-list-row-highlight';
 import { useUnit } from '../../context/UnitContext';
@@ -25,11 +27,6 @@ export function Teams() {
   const unitId = unit?.id;
   const navigate = useNavigate();
 
-  useEffect(() => {
-    if (!unitId) return;
-    void loadTeams();
-  }, [unitId]);
-
   const loadTeams = async () => {
     if (!unitId) return;
     await runListLoad({
@@ -39,6 +36,20 @@ export function Teams() {
       logLabel: 'teams',
     });
   };
+
+  const parentDelete = useParentDelete({
+    remove: teamsApi.remove,
+    onSuccess: () => {
+      showToast('Команда удалена', ToastVariant.Success);
+      void loadTeams();
+    },
+    onUnexpectedError: (err) => toastError(err, 'Не удалось удалить команду'),
+  });
+
+  useEffect(() => {
+    if (!unitId) return;
+    void loadTeams();
+  }, [unitId]);
 
   const rowIds = useMemo(() => new Set(teams.map((team) => team.id)), [teams]);
 
@@ -120,20 +131,6 @@ export function Teams() {
     }
   };
 
-  const handleDelete = async (id: string) => {
-    if (!confirm('Удалить эту команду?')) {
-      return;
-    }
-
-    try {
-      await teamsApi.remove(id);
-      showToast('Команда удалена', ToastVariant.Success);
-      loadTeams();
-    } catch (err: unknown) {
-      toastError(err, 'Не удалось удалить команду');
-    }
-  };
-
   const columns: ColumnsType<TeamEntity> = [
     {
       key: 'name',
@@ -156,7 +153,13 @@ export function Teams() {
           <Button htmlType="button" onClick={() => handleOpenDialog(team)}>
             Изменить
           </Button>
-          <Button htmlType="button" danger onClick={() => void handleDelete(team.id)}>
+          <Button
+            htmlType="button"
+            danger
+            onClick={() =>
+              parentDelete.openDelete({ id: team.id, label: team.name || team.id })
+            }
+          >
             Удалить
           </Button>
         </div>
@@ -223,6 +226,17 @@ export function Teams() {
           </Form.Item>
         </Form>
       </Modal>
+
+      <ParentDeleteModal
+        open={parentDelete.open}
+        title="Удалить команду"
+        entityLabel={parentDelete.entityLabel}
+        warning={parentDelete.warning}
+        blocking={parentDelete.blocking}
+        confirmLoading={parentDelete.confirmLoading}
+        onCancel={parentDelete.closeDelete}
+        onConfirm={() => void parentDelete.confirmDelete()}
+      />
     </section>
   );
 }

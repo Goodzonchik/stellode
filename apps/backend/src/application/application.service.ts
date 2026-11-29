@@ -15,6 +15,7 @@ import {
   normalizeEntityName,
 } from '../common/entity-name';
 import { getGraphNodeProperties } from '../common/graph-node-properties';
+import { assertApplicationDeletable } from '../common/parent-delete';
 import { Neo4jService, type GraphNode, type GraphQueryRecord } from '../neo4j/neo4j.service';
 
 const toApplicationDto = (node: GraphNode) => {
@@ -169,6 +170,7 @@ export class ApplicationService {
   }
 
   async delete(id: string) {
+    await assertApplicationDeletable({ neo4jService: this.neo4jService, id });
     const query = `
       MATCH (app:Application {id: $id})
       DETACH DELETE app

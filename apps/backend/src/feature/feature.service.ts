@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import {
   FeatureEntityType,
@@ -12,8 +12,14 @@ import {
   assertUnitScopedNameUnique,
   normalizeEntityName,
 } from '../common/entity-name';
+import { removeFeatureVersionDraft } from '../common/feature-version-draft-delete';
 import { filterIdNames, idNamesFromProjectRecords, isGraphNode } from '../common/graph-helpers';
 import { getGraphNodeProperties } from '../common/graph-node-properties';
+import {
+  BlockingRelationDirection,
+  parseBlockingRelations,
+  throwDeletionBlocked,
+} from '../common/version-delete';
 import { Neo4jService, type GraphNode } from '../neo4j/neo4j.service';
 
 const mapNodeToFeature = (node: GraphNode): FeatureWithServices => {
@@ -220,6 +226,53 @@ export class FeatureService {
   }
 
   async delete(id: string) {
+    const links = await this.neo4jService.read(
+      `
+      MATCH (feature:Feature {id: $id})
+      OPTIONAL MATCH (feature)-[rel:HAS_VERSION|HAS_DRAFT]->(fv:FeatureVersion)
+      RETURN collect(DISTINCT CASE
+        WHEN rel IS NULL THEN NULL
+        ELSE {
+          relationType: type(rel),
+          direction: '${BlockingRelationDirection.Outgoing}',
+          targetId: fv.id,
+          targetKind: 'FeatureVersion',
+          targetName: coalesce(fv.version, fv.id),
+          status: fv.status
+        }
+      END) AS links
+      `,
+      { id },
+    );
+    if (links.records.length === 0) {
+      throw new BadRequestException('Feature not found');
+    }
+    const rawLinks = links.records[0].get('links');
+    const rows = Array.isArray(rawLinks) ? rawLinks : [];
+    const published = rows.filter(
+      (row) =>
+        row &&
+        typeof row === 'object' &&
+        (row as { relationType?: string }).relationType === 'HAS_VERSION',
+    );
+    if (published.length > 0) {
+      throwDeletionBlocked('feature', parseBlockingRelations(published));
+    }
+    const drafts = rows.filter(
+      (row) =>
+        row &&
+        typeof row === 'object' &&
+        (row as { relationType?: string }).relationType === 'HAS_DRAFT',
+    );
+    for (const draft of drafts) {
+      const draftId =
+        draft && typeof draft === 'object'
+          ? (draft as { targetId?: string }).targetId
+          : undefined;
+      if (typeof draftId === 'string' && draftId !== '') {
+        await removeFeatureVersionDraft(this.neo4jService, draftId);
+      }
+    }
     await this.neo4jService.write(
       `MATCH (feature:Feature {id: $id}) DETACH DELETE feature`,
       { id },

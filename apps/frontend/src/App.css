@@ -110,6 +110,12 @@
   min-width: 0;
 }
 
+.app-filter-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .app-table-wrap {
   overflow-x: auto;
   margin-bottom: 12px;

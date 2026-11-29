@@ -13,6 +13,7 @@ import {
 } from '../common/entity-name';
 import { isGraphNode } from '../common/graph-helpers';
 import { getGraphNodeProperties } from '../common/graph-node-properties';
+import { assertNoAggregatesOnService } from '../common/parent-delete';
 import { Neo4jService, type GraphNode } from '../neo4j/neo4j.service';
 import type { CreateServiceDto, UpdateServiceDto } from '@stellode/models';
 
@@ -147,6 +148,19 @@ export class ServiceService {
       { id, status: 'active' },
     );
     return this.findById(id);
+  }
+
+  async delete(id: string) {
+    const existing = await this.findById(id);
+    if (!existing) {
+      throw new NotFoundException('Service not found');
+    }
+    await assertNoAggregatesOnService({ neo4jService: this.neo4jService, id });
+    await this.neo4jService.write(
+      `MATCH (service:Service {id: $id}) DETACH DELETE service`,
+      { id },
+    );
+    return { id };
   }
 
   async addFeatureAggregate(serviceId: string, featureId: string) {

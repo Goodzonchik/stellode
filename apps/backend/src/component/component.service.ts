@@ -12,8 +12,14 @@ import {
   assertUnitScopedNameUnique,
   normalizeEntityName,
 } from '../common/entity-name';
+import { removeComponentVersionDraft } from '../common/component-version-draft-delete';
 import { isGraphNode } from '../common/graph-helpers';
 import { getGraphNodeProperties } from '../common/graph-node-properties';
+import {
+  BlockingRelationDirection,
+  parseBlockingRelations,
+  throwDeletionBlocked,
+} from '../common/version-delete';
 import { Neo4jService, type GraphNode } from '../neo4j/neo4j.service';
 
 const mapNodeToComponent = (
@@ -189,18 +195,59 @@ export class ComponentService {
   }
 
   async remove(id: string) {
-    const deleteVersionsQuery = `
-      MATCH (cv:ComponentVersion {componentId: $id})
-      DETACH DELETE cv
-    `;
-    await this.neo4jService.write(deleteVersionsQuery, { id });
-
-    const deleteComponentQuery = `
+    const links = await this.neo4jService.read(
+      `
       MATCH (component:Component {id: $id})
-      DETACH DELETE component
-    `;
-    await this.neo4jService.write(deleteComponentQuery, { id });
-
+      OPTIONAL MATCH (component)-[rel:HAS_VERSION|HAS_DRAFT]->(cv:ComponentVersion)
+      RETURN collect(DISTINCT CASE
+        WHEN rel IS NULL THEN NULL
+        ELSE {
+          relationType: type(rel),
+          direction: '${BlockingRelationDirection.Outgoing}',
+          targetId: cv.id,
+          targetKind: 'ComponentVersion',
+          targetName: coalesce(cv.version, cv.id)
+        }
+      END) AS links
+      `,
+      { id },
+    );
+    if (links.records.length === 0) {
+      throw new BadRequestException('Component not found');
+    }
+    const rawLinks = links.records[0].get('links');
+    const rows = Array.isArray(rawLinks) ? rawLinks : [];
+    const published = rows.filter(
+      (row) =>
+        row &&
+        typeof row === 'object' &&
+        (row as { relationType?: string }).relationType === 'HAS_VERSION',
+    );
+    if (published.length > 0) {
+      throwDeletionBlocked('component', parseBlockingRelations(published));
+    }
+    const drafts = rows.filter(
+      (row) =>
+        row &&
+        typeof row === 'object' &&
+        (row as { relationType?: string }).relationType === 'HAS_DRAFT',
+    );
+    if (drafts.length === 0) {
+      throw new BadRequestException('Cannot delete component: draft version required');
+    }
+    for (const draft of drafts) {
+      const draftId =
+        draft && typeof draft === 'object'
+          ? (draft as { targetId?: string }).targetId
+          : undefined;
+      if (typeof draftId === 'string' && draftId !== '') {
+        await removeComponentVersionDraft(this.neo4jService, draftId);
+      }
+    }
+    await this.neo4jService.write(
+      `MATCH (component:Component {id: $id}) DETACH DELETE component`,
+      { id },
+    );
     return { id };
   }
 }

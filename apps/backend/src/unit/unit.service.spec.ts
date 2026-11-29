@@ -129,4 +129,39 @@ describe('UnitService', () => {
       expect(write).not.toHaveBeenCalled();
     });
   });
+
+  describe('delete', () => {
+    it('deletes when no outgoing relations', async () => {
+      const read = jest.fn().mockResolvedValue({
+        records: [{ get: (key: string) => (key === 'outgoing' ? [null] : undefined) }],
+      });
+      const write = jest.fn().mockResolvedValue({ records: [] });
+      const { service } = await setup(read, write);
+      await expect(service.delete('t1')).resolves.toEqual({ id: 't1' });
+      expect(write).toHaveBeenCalled();
+    });
+
+    it('blocks when outgoing relations exist', async () => {
+      const read = jest.fn().mockResolvedValue({
+        records: [
+          {
+            get: (key: string) =>
+              key === 'outgoing'
+                ? [
+                    {
+                      relationType: 'HAS_TEAM',
+                      direction: 'outgoing',
+                      targetId: 'team1',
+                      targetKind: 'Team',
+                      targetName: 'A',
+                    },
+                  ]
+                : undefined,
+          },
+        ],
+      });
+      const { service } = await setup(read);
+      await expect(service.delete('t1')).rejects.toThrow(BadRequestException);
+    });
+  });
 });

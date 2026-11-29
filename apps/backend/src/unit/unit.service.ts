@@ -7,6 +7,7 @@ import {
   normalizeEntityName,
 } from '../common/entity-name';
 import { getGraphNodeProperties } from '../common/graph-node-properties';
+import { assertNoOutgoingRelations } from '../common/parent-delete';
 import { Neo4jService, type GraphNode } from '../neo4j/neo4j.service';
 import type { CreateUnitDto, UpdateUnitDto } from '@stellode/models';
 
@@ -108,6 +109,12 @@ export class UnitService {
   }
 
   async delete(id: string) {
+    await assertNoOutgoingRelations({
+      neo4jService: this.neo4jService,
+      label: 'Unit',
+      id,
+      entity: 'unit',
+    });
     const query = `
       MATCH (t:Unit {id: $id})
       DETACH DELETE t

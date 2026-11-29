@@ -5,7 +5,7 @@ import {
   ApiOperation,
   ApiTags,
 } from '@nestjs/swagger';
-import { Controller, Post, Put, Param, Body } from '@nestjs/common';
+import { Controller, Delete, Post, Put, Param, Body } from '@nestjs/common';
 import { ServiceService } from './service.service';
 import { AddServiceAggregateRequest } from '../swagger/add-service-aggregate-request';
 import { CreateServiceRequest } from '../swagger/create-service-request';
@@ -79,5 +79,17 @@ export class ServiceController {
   @Put(':id')
   update(@Param('id') id: string, @Body() body: UpdateServiceRequest) {
     return this.teamService.update(id, body);
+  }
+
+  @ApiOperation({
+    summary: 'Удалить сервис',
+    description:
+      'Физическое удаление только если нет рёбер AGGREGATES (в т.ч. deleted: true). Иначе 400 с blockingRelations.',
+  })
+  @ApiBadRequestResponse({ description: 'Есть AGGREGATES' })
+  @ApiNotFoundResponse({ description: 'Сервис не найден' })
+  @Delete(':id')
+  delete(@Param('id') id: string) {
+    return this.teamService.delete(id);
   }
 }

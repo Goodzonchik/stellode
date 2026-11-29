@@ -30,6 +30,10 @@ const unarchive = async (id: string): Promise<void> => {
   await apiClient.post(`/services/${id}/unarchive`);
 };
 
+const remove = async (id: string): Promise<void> => {
+  await apiClient.delete(`/services/${id}`);
+};
+
 const addAggregate = async (serviceId: string, payload: AddServiceAggregateDto): Promise<void> => {
   await apiClient.post(`/services/${serviceId}/aggregates`, payload);
 };
@@ -47,6 +51,7 @@ export const servicesApi = {
   update,
   archive,
   unarchive,
+  remove,
   addAggregate,
   removeAggregate,
 };
