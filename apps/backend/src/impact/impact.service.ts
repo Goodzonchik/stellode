@@ -7,6 +7,7 @@ import {
   type ImpactApplicationDetail,
   type ImpactIdName,
   type ImpactQueryMode as SharedImpactQueryMode,
+  isDependsOnStatusWarningPair,
   parseVersionStatus,
   VersionStatus,
 } from '@stellode/models';
@@ -34,18 +35,6 @@ const isDependsOnPairRow = (v: unknown): v is DependsOnPairRow =>
   typeof v === 'object' && v !== null && 'fromId' in v && 'toId' in v;
 
 const toStatus = (raw: unknown): VersionStatus | null => parseVersionStatus(raw);
-
-const isStatusWarningPair = (from: VersionStatus, to: VersionStatus): boolean => {
-  const key = `${from}->${to}` as const;
-  return (
-    key === 'active->draft' ||
-    key === 'active->deprecated' ||
-    key === 'deprecated->draft' ||
-    key === 'deprecated->deprecated' ||
-    key === 'active->unactive' ||
-    key === 'deprecated->unactive'
-  );
-};
 
 const anomaliesFromDependsOnPairs = (pairsRaw: unknown, mode: ImpactQueryMode): ImpactAnomaly[] => {
   if (mode !== GraphProjection.OnProd) return [];
@@ -96,7 +85,7 @@ const anomaliesFromDependsOnPairs = (pairsRaw: unknown, mode: ImpactQueryMode): 
         : [];
 
     const statusWarning =
-      fromStatus && toStatusV && isStatusWarningPair(fromStatus, toStatusV)
+      fromStatus && toStatusV && isDependsOnStatusWarningPair(fromStatus, toStatusV)
         ? [
             {
               code: ImpactAnomalyCode.DependsOnStatusWarning,

@@ -6,15 +6,15 @@ import {
 } from '../common/depends-on-context-props';
 import {
   assertContextSideComplete,
-  buildDependsOnStatusWarnings,
   contextHasBusinessKeys,
 } from './edge-context-validation';
-import type {
-  CreateDependsOnFromFeatureVersionsDto,
-  CreateEdgeDto,
-  CreateEdgeResponseDto,
-  DeleteDependsOnFromFeatureVersionsDto,
-  DependsOnContextDto,
+import {
+  buildDependsOnStatusWarnings,
+  type CreateDependsOnFromFeatureVersionsDto,
+  type CreateEdgeDto,
+  type CreateEdgeResponseDto,
+  type DeleteDependsOnFromFeatureVersionsDto,
+  type DependsOnContextDto,
 } from '@stellode/models';
 
 @Injectable()

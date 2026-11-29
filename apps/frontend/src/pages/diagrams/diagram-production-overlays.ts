@@ -1,21 +1,13 @@
 import type { ArchitectureGraph, ImpactQueryMode, ViewEdge, ViewNode } from '@stellode/models';
-import { ImpactQueryMode as ImpactQueryModeConst } from '@stellode/models';
-import { parseVersionStatus, VersionStatus } from '@stellode/models';
+import {
+  ImpactQueryMode as ImpactQueryModeConst,
+  isDependsOnStatusWarningPair,
+  parseVersionStatus,
+  VersionStatus,
+} from '@stellode/models';
 import { isServiceDiagramEntity } from './service-diagram-entity';
 
 const isCv = (n: { labels: readonly string[] }) => n.labels.includes('ComponentVersion');
-
-const isStatusWarningPair = (from: VersionStatus, to: VersionStatus): boolean => {
-  const key = `${from}->${to}`;
-  return (
-    key === 'active->draft' ||
-    key === 'active->deprecated' ||
-    key === 'deprecated->draft' ||
-    key === 'deprecated->deprecated' ||
-    key === 'active->unactive' ||
-    key === 'deprecated->unactive'
-  );
-};
 
 export type ServiceDiagramProjection = ImpactQueryMode;
 
@@ -71,7 +63,7 @@ export const markDependsOnAnomalies = (
     const toSt = parseVersionStatus(toN.status);
     if (!fromSt || !toSt) continue;
     if (toSt === VersionStatus.Unactive) anomalyRelIds.add(rel.id);
-    else if (isStatusWarningPair(fromSt, toSt)) anomalyRelIds.add(rel.id);
+    else if (isDependsOnStatusWarningPair(fromSt, toSt)) anomalyRelIds.add(rel.id);
   }
   return edges.map((e) =>
     anomalyRelIds.has(e.id) ? { ...e, diagramAnomaly: true } : { ...e, diagramAnomaly: false },

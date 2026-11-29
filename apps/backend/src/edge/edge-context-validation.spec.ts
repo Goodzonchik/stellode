@@ -1,8 +1,10 @@
 import { BadRequestException } from '@nestjs/common';
-import { EdgeWarningCode } from '@stellode/models';
+import {
+  buildDependsOnStatusWarnings,
+  EdgeWarningCode,
+} from '@stellode/models';
 import {
   assertContextSideComplete,
-  buildDependsOnStatusWarnings,
   contextHasBusinessKeys,
 } from './edge-context-validation';
 
