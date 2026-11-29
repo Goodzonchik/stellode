@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Alert, Button, Modal, Select, Space, Typography } from 'antd';
+import { Select, Typography } from 'antd';
 import { edgeApi } from '../../api/edge-api';
 import { ToastVariant, useToast } from '../../hooks/useToast';
 import { getErrorMessage } from '../../utils/axios-error';
 import { buildSameFeatureDependsOnDto } from './build-same-feature-depends-on-dto';
 import type { FeatureVersionUsesCvOption } from './collect-feature-version-uses-cv-options';
+import { DependsOnModalShell } from './depends-on/DependsOnModalShell';
 
 export type AddFeatureDependsOnDialogProps = {
   readonly isOpen: boolean;
@@ -69,9 +70,9 @@ export function AddFeatureDependsOnDialog({
 
   const selectOptions = useMemo(
     () =>
-      providerOptions.map((o) => ({
-        value: optionKey(o.id, o.applicationId),
-        label: o.label,
+      providerOptions.map((option) => ({
+        value: optionKey(option.id, option.applicationId),
+        label: option.label,
       })),
     [providerOptions],
   );
@@ -121,16 +122,15 @@ export function AddFeatureDependsOnDialog({
   };
 
   return (
-    <Modal open={isOpen} onCancel={close} title="Добавить связь" footer={null} destroyOnHidden>
-      {error ? (
-        <Alert
-          type="error"
-          title={error}
-          showIcon
-          className="entity-modal-form__alert"
-          closable={{ onClose: () => setError(null) }}
-        />
-      ) : null}
+    <DependsOnModalShell
+      open={isOpen}
+      title="Добавить связь"
+      error={error}
+      onClearError={() => setError(null)}
+      onCancel={close}
+      submitLoading={loading}
+      onSubmit={() => void submit()}
+    >
       <Typography.Paragraph>
         Потребитель: <Typography.Text strong>{consumerLabel}</Typography.Text>
       </Typography.Paragraph>
@@ -153,14 +153,6 @@ export function AddFeatureDependsOnDialog({
           allowClear
         />
       )}
-      <Space className="entity-modal-form__actions">
-        <Button onClick={close} disabled={loading}>
-          Отмена
-        </Button>
-        <Button type="primary" loading={loading} onClick={() => void submit()}>
-          Создать
-        </Button>
-      </Space>
-    </Modal>
+    </DependsOnModalShell>
   );
 }

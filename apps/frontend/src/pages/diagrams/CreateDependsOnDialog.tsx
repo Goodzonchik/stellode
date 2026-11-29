@@ -1,17 +1,17 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Alert, Button, Divider, Form, Input, Modal, Select, Space, Typography } from 'antd';
-import { applicationsApi } from '../../api/applications-api';
+import { useEffect, useMemo, useState } from 'react';
+import { Button, Divider, Form, Input, Select, Space, Typography } from 'antd';
 import { componentVersionsApi } from '../../api/component-versions-api';
 import { edgeApi } from '../../api/edge-api';
-import { featureVersionsApi } from '../../api/feature-versions-api';
-import { featuresApi } from '../../api/features-api';
-import { servicesApi } from '../../api/services-api';
 import type { ApplicationEntity, DependsOnContextDto } from '@stellode/models';
 import { ToastVariant, useToast } from '../../hooks/useToast';
 import { getErrorMessage } from '../../utils/axios-error';
-import { shouldDisableEmptyOptionsSelect } from '../../utils/should-disable-empty-options-select';
 import { ApplicationCreateDialog } from '../applications/ApplicationCreateDialog';
 import type { DependsOnConnection } from './depends-on-connection';
+import { ContextSideFields } from './depends-on/ContextSideFields';
+import { DependsOnModalShell } from './depends-on/DependsOnModalShell';
+import { featuresForService } from './depends-on/features-for-service';
+import { useFeatureVersions } from './depends-on/useFeatureVersions';
+import { useUnitCatalog } from './depends-on/useUnitCatalog';
 
 export type DependsOnCvOption = { readonly id: string; readonly label: string };
 
@@ -37,27 +37,6 @@ type DependsOnFormValues = {
   providerFeatureVersionId: string;
 };
 
-type ServiceRow = { readonly id: string; readonly name: string };
-type ApplicationRow = { readonly id: string; readonly name: string };
-type FeatureRow = {
-  readonly id: string;
-  readonly name: string;
-  readonly services?: ReadonlyArray<{ readonly id: string }>;
-};
-type FeatureVersionRow = {
-  readonly id: string;
-  readonly version?: unknown;
-  readonly status?: string;
-};
-
-const featuresForService = (
-  features: ReadonlyArray<FeatureRow>,
-  serviceId: string | undefined,
-): ReadonlyArray<FeatureRow> => {
-  if (!serviceId) return [];
-  return features.filter((f) => (f.services ?? []).some((s) => s.id === serviceId));
-};
-
 export function CreateDependsOnDialog({
   isOpen,
   onClose,
@@ -69,31 +48,13 @@ export function CreateDependsOnDialog({
   const { showToast } = useToast();
   const [form] = Form.useForm<DependsOnFormValues>();
   const [cvOptions, setCvOptions] = useState<Array<{ id: string; label: string }>>([]);
-  const [services, setServices] = useState<ReadonlyArray<ServiceRow>>([]);
-  const [applications, setApplications] = useState<ReadonlyArray<ApplicationRow>>([]);
-  const [features, setFeatures] = useState<ReadonlyArray<FeatureRow>>([]);
-  const [consumerFeatureVersions, setConsumerFeatureVersions] = useState<
-    ReadonlyArray<FeatureVersionRow>
-  >([]);
-  const [providerFeatureVersions, setProviderFeatureVersions] = useState<
-    ReadonlyArray<FeatureVersionRow>
-  >([]);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [createAppField, setCreateAppField] = useState<
     'consumerApplicationId' | 'providerApplicationId' | null
   >(null);
 
-  const loadCatalogs = useCallback(async (tid: string) => {
-    const [servicesData, applicationsData, featuresData] = await Promise.all([
-      servicesApi.list(tid),
-      applicationsApi.list(tid),
-      featuresApi.list<FeatureRow>(tid),
-    ]);
-    setServices(Array.isArray(servicesData) ? servicesData : []);
-    setApplications(Array.isArray(applicationsData) ? applicationsData : []);
-    setFeatures(Array.isArray(featuresData) ? featuresData : []);
-  }, []);
+  const catalog = useUnitCatalog(unitId, isOpen && Boolean(unitId));
 
   useEffect(() => {
     if (!isOpen || !connection) return;
@@ -112,15 +73,6 @@ export function CreateDependsOnDialog({
 
   useEffect(() => {
     if (!isOpen || !unitId) return;
-    void loadCatalogs(unitId).catch(() => {
-      setServices([]);
-      setApplications([]);
-      setFeatures([]);
-    });
-  }, [isOpen, unitId, loadCatalogs]);
-
-  useEffect(() => {
-    if (!isOpen || !unitId) return;
     void componentVersionsApi
       .forUnit(unitId)
       .then((rows) => {
@@ -129,11 +81,11 @@ export function CreateDependsOnDialog({
         for (const row of normalized) {
           const comp = row?.component as { name?: string } | undefined;
           const versions = Array.isArray(row?.versions) ? row.versions : [];
-          for (const v of versions) {
-            if (v?.id && typeof v.id === 'string') {
+          for (const version of versions) {
+            if (version?.id && typeof version.id === 'string') {
               flat.push({
-                id: v.id,
-                label: `${comp?.name ?? '—'} v${v.version ?? ''} (${v.status ?? ''})`,
+                id: version.id,
+                label: `${comp?.name ?? '—'} v${version.version ?? ''} (${version.status ?? ''})`,
               });
             }
           }
@@ -148,61 +100,24 @@ export function CreateDependsOnDialog({
   const consumerServiceId = Form.useWatch('consumerServiceId', form);
   const providerServiceId = Form.useWatch('providerServiceId', form);
 
-  useEffect(() => {
-    if (!isOpen || !consumerFeatureId) {
-      setConsumerFeatureVersions([]);
-      return;
-    }
-    void featureVersionsApi
-      .list<FeatureVersionRow>(consumerFeatureId)
-      .then((data) => setConsumerFeatureVersions(Array.isArray(data) ? data : []))
-      .catch(() => setConsumerFeatureVersions([]));
-  }, [isOpen, consumerFeatureId]);
+  const consumerVersions = useFeatureVersions(consumerFeatureId, isOpen);
+  const providerVersions = useFeatureVersions(providerFeatureId, isOpen);
 
-  useEffect(() => {
-    if (!isOpen || !providerFeatureId) {
-      setProviderFeatureVersions([]);
-      return;
-    }
-    void featureVersionsApi
-      .list<FeatureVersionRow>(providerFeatureId)
-      .then((data) => setProviderFeatureVersions(Array.isArray(data) ? data : []))
-      .catch(() => setProviderFeatureVersions([]));
-  }, [isOpen, providerFeatureId]);
-
-  const serviceOptions = useMemo(
-    () => services.map((s) => ({ value: s.id, label: s.name })),
-    [services],
-  );
-  const applicationOptions = useMemo(
-    () => applications.map((a) => ({ value: a.id, label: a.name })),
-    [applications],
-  );
   const consumerFeatureOptions = useMemo(
     () =>
-      featuresForService(features, consumerServiceId).map((f) => ({ value: f.id, label: f.name })),
-    [features, consumerServiceId],
+      featuresForService(catalog.features, consumerServiceId).map((feature) => ({
+        value: feature.id,
+        label: feature.name,
+      })),
+    [catalog.features, consumerServiceId],
   );
   const providerFeatureOptions = useMemo(
     () =>
-      featuresForService(features, providerServiceId).map((f) => ({ value: f.id, label: f.name })),
-    [features, providerServiceId],
-  );
-  const consumerFvOptions = useMemo(
-    () =>
-      consumerFeatureVersions.map((fv) => ({
-        value: fv.id,
-        label: `v${String(fv.version ?? '')} (${String(fv.status ?? '')})`,
+      featuresForService(catalog.features, providerServiceId).map((feature) => ({
+        value: feature.id,
+        label: feature.name,
       })),
-    [consumerFeatureVersions],
-  );
-  const providerFvOptions = useMemo(
-    () =>
-      providerFeatureVersions.map((fv) => ({
-        value: fv.id,
-        label: `v${String(fv.version ?? '')} (${String(fv.status ?? '')})`,
-      })),
-    [providerFeatureVersions],
+    [catalog.features, providerServiceId],
   );
 
   const close = () => {
@@ -213,7 +128,7 @@ export function CreateDependsOnDialog({
   };
 
   const onApplicationCreated = (application: ApplicationEntity) => {
-    setApplications((prev) => [...prev, { id: application.id, name: application.name }]);
+    catalog.appendApplication({ id: application.id, name: application.name });
     if (createAppField) form.setFieldValue(createAppField, application.id);
     setCreateAppField(null);
   };
@@ -239,7 +154,7 @@ export function CreateDependsOnDialog({
       ctx.providerFeatureId,
       ctx.providerFeatureVersionId,
     ];
-    if (required.some((v) => !v)) return null;
+    if (required.some((value) => !value)) return null;
     return ctx;
   };
 
@@ -272,7 +187,6 @@ export function CreateDependsOnDialog({
       close();
     } catch (err: unknown) {
       const msg = getErrorMessage(err, 'Не удалось создать DEPENDS_ON');
-
       setError(msg);
       showToast(msg, ToastVariant.Error);
     } finally {
@@ -282,182 +196,136 @@ export function CreateDependsOnDialog({
 
   const needsPickConsumer = connection && connection.consumerComponentVersionId === null;
   const needsPickProvider = connection && connection.providerComponentVersionId === null;
-  const selectCvOptions = cvOptions.map((o) => ({ value: o.id, label: o.label }));
-  const selectProviderOptions = (
+  const selectCvOptions = cvOptions.map((option) => ({
+    value: option.id,
+    label: option.label,
+  }));
+  const selectProviderOptions =
     providerCvOptions !== undefined
-      ? providerCvOptions.map((o) => ({ value: o.id, label: o.label }))
-      : selectCvOptions
-  );
+      ? providerCvOptions.map((option) => ({ value: option.id, label: option.label }))
+      : selectCvOptions;
   const labelForCv = (id: string | undefined): string => {
     if (!id) return '—';
-    const fromProvider = providerCvOptions?.find((o) => o.id === id)?.label;
+    const fromProvider = providerCvOptions?.find((option) => option.id === id)?.label;
     if (fromProvider) return fromProvider;
-    return cvOptions.find((o) => o.id === id)?.label ?? id;
+    return cvOptions.find((option) => option.id === id)?.label ?? id;
   };
   const fixedConsumerId = connection?.consumerComponentVersionId ?? undefined;
   const fixedConsumerLabel = labelForCv(fixedConsumerId);
   const fixedProviderId = connection?.providerComponentVersionId ?? undefined;
   const fixedProviderLabel = labelForCv(fixedProviderId);
 
-  const requiredRule = { required: true, message: 'Обязательное поле' };
-
-  const contextSideFields = (
-    side: 'consumer' | 'provider',
-    featureOptions: Array<{ value: string; label: string }>,
-    fvOptions: Array<{ value: string; label: string }>,
-  ) => (
-    <>
-      <Form.Item name={`${side}ServiceId`} label="Service" rules={[requiredRule]}>
-        <Select
-          placeholder="— выберите —"
-          options={serviceOptions}
-          showSearch
-          optionFilterProp="label"
-          allowClear
-          onChange={() => form.setFieldValue(`${side}FeatureId`, undefined)}
-        />
-      </Form.Item>
-      <div className="bind-application-pick">
-        <Form.Item
-          name={`${side}ApplicationId`}
-          label="Application (родитель)"
-          rules={[requiredRule]}
-        >
-          <Select
-            placeholder="— выберите —"
-            options={applicationOptions}
-            disabled={shouldDisableEmptyOptionsSelect(applicationOptions.length)}
-            showSearch
-            optionFilterProp="label"
-            allowClear
-          />
-        </Form.Item>
-        <Button
-          htmlType="button"
-          onClick={() =>
-            setCreateAppField(
-              side === 'consumer' ? 'consumerApplicationId' : 'providerApplicationId',
-            )
-          }
-        >
-          Создать приложение
-        </Button>
-      </div>
-      <Form.Item name={`${side}FeatureId`} label="Feature" rules={[requiredRule]}>
-        <Select
-          placeholder="— выберите —"
-          options={featureOptions}
-          showSearch
-          optionFilterProp="label"
-          allowClear
-          disabled={!form.getFieldValue(`${side}ServiceId`)}
-          onChange={() => form.setFieldValue(`${side}FeatureVersionId`, undefined)}
-        />
-      </Form.Item>
-      <Form.Item name={`${side}FeatureVersionId`} label="FeatureVersion" rules={[requiredRule]}>
-        <Select
-          placeholder="— выберите —"
-          options={fvOptions}
-          showSearch
-          optionFilterProp="label"
-          allowClear
-          disabled={!form.getFieldValue(`${side}FeatureId`)}
-        />
-      </Form.Item>
-    </>
-  );
-
   return (
     <>
-    <Modal
-      open={isOpen && createAppField === null}
-      onCancel={close}
-      title="Зависимость контракта (DEPENDS_ON)"
-      footer={null}
-      destroyOnHidden
-      width={640}
-    >
-      {error && (
-        <Alert
-          type="error"
-          title={error}
-          showIcon
-          className="entity-modal-form__alert"
-          closable={{ onClose: () => setError(null) }}
-        />
-      )}
-      <Form<DependsOnFormValues> form={form} layout="vertical" onFinish={(v) => void submit(v)}>
-        {needsPickConsumer ? (
-          <Form.Item
-            name="consumerCvId"
-            label="Версия компонента-потребителя"
-            rules={[{ required: true, message: 'Выберите версию' }]}
-          >
-            <Select
-              placeholder="— выберите —"
-              options={selectCvOptions}
-              showSearch
-              optionFilterProp="label"
-              allowClear
-            />
+      <DependsOnModalShell
+        open={isOpen && createAppField === null}
+        title="Зависимость контракта (DEPENDS_ON)"
+        error={error}
+        onClearError={() => setError(null)}
+        onCancel={close}
+        width={640}
+        hideFooter
+      >
+        <Form<DependsOnFormValues> form={form} layout="vertical" onFinish={(values) => void submit(values)}>
+          {needsPickConsumer ? (
+            <Form.Item
+              name="consumerCvId"
+              label="Версия компонента-потребителя"
+              rules={[{ required: true, message: 'Выберите версию' }]}
+            >
+              <Select
+                placeholder="— выберите —"
+                options={selectCvOptions}
+                showSearch
+                optionFilterProp="label"
+                allowClear
+              />
+            </Form.Item>
+          ) : (
+            <>
+              <Form.Item label="Потребитель (ComponentVersion)">
+                <Typography.Text type="secondary">{fixedConsumerLabel}</Typography.Text>
+              </Form.Item>
+              <Form.Item name="consumerCvId" hidden>
+                <Input />
+              </Form.Item>
+            </>
+          )}
+          {needsPickProvider ? (
+            <Form.Item
+              name="providerCvId"
+              label="Версия компонента-поставщика"
+              rules={[{ required: true, message: 'Выберите версию' }]}
+            >
+              <Select
+                placeholder="— выберите —"
+                options={selectProviderOptions}
+                showSearch
+                optionFilterProp="label"
+                allowClear
+              />
+            </Form.Item>
+          ) : (
+            <>
+              <Form.Item label="Поставщик (ComponentVersion)">
+                <Typography.Text type="secondary">{fixedProviderLabel}</Typography.Text>
+              </Form.Item>
+              <Form.Item name="providerCvId" hidden>
+                <Input />
+              </Form.Item>
+            </>
+          )}
+
+          <Divider titlePlacement="start">Потребитель</Divider>
+          <ContextSideFields
+            side="consumer"
+            serviceOptions={catalog.serviceOptions}
+            applicationOptions={catalog.applicationOptions}
+            featureOptions={consumerFeatureOptions}
+            fvOptions={consumerVersions.fvOptions}
+            serviceId={consumerServiceId}
+            featureId={consumerFeatureId}
+            onCreateApplication={() => setCreateAppField('consumerApplicationId')}
+            onServiceChange={() => {
+              form.setFieldValue('consumerFeatureId', undefined);
+              form.setFieldValue('consumerFeatureVersionId', undefined);
+            }}
+            onFeatureChange={() => form.setFieldValue('consumerFeatureVersionId', undefined)}
+          />
+
+          <Divider titlePlacement="start">Поставщик</Divider>
+          <ContextSideFields
+            side="provider"
+            serviceOptions={catalog.serviceOptions}
+            applicationOptions={catalog.applicationOptions}
+            featureOptions={providerFeatureOptions}
+            fvOptions={providerVersions.fvOptions}
+            serviceId={providerServiceId}
+            featureId={providerFeatureId}
+            onCreateApplication={() => setCreateAppField('providerApplicationId')}
+            onServiceChange={() => {
+              form.setFieldValue('providerFeatureId', undefined);
+              form.setFieldValue('providerFeatureVersionId', undefined);
+            }}
+            onFeatureChange={() => form.setFieldValue('providerFeatureVersionId', undefined)}
+          />
+
+          <Form.Item className="entity-modal-form__footer">
+            <Space className="entity-modal-form__actions">
+              <Button onClick={close}>Отмена</Button>
+              <Button type="primary" htmlType="submit" disabled={!unitId} loading={submitting}>
+                Создать
+              </Button>
+            </Space>
           </Form.Item>
-        ) : (
-          <>
-            <Form.Item label="Потребитель (ComponentVersion)">
-              <Typography.Text type="secondary">{fixedConsumerLabel}</Typography.Text>
-            </Form.Item>
-            <Form.Item name="consumerCvId" hidden>
-              <Input />
-            </Form.Item>
-          </>
-        )}
-        {needsPickProvider ? (
-          <Form.Item
-            name="providerCvId"
-            label="Версия компонента-поставщика"
-            rules={[{ required: true, message: 'Выберите версию' }]}
-          >
-            <Select
-              placeholder="— выберите —"
-              options={selectProviderOptions}
-              showSearch
-              optionFilterProp="label"
-              allowClear
-            />
-          </Form.Item>
-        ) : (
-          <>
-            <Form.Item label="Поставщик (ComponentVersion)">
-              <Typography.Text type="secondary">{fixedProviderLabel}</Typography.Text>
-            </Form.Item>
-            <Form.Item name="providerCvId" hidden>
-              <Input />
-            </Form.Item>
-          </>
-        )}
-
-        <Divider titlePlacement="start">Потребитель</Divider>
-        {contextSideFields('consumer', consumerFeatureOptions, consumerFvOptions)}
-
-        <Divider titlePlacement="start">Поставщик</Divider>
-        {contextSideFields('provider', providerFeatureOptions, providerFvOptions)}
-
-        <Form.Item className="entity-modal-form__footer">
-          <Space className="entity-modal-form__actions">
-            <Button onClick={close}>Отмена</Button>
-            <Button type="primary" htmlType="submit" disabled={!unitId} loading={submitting}>
-              Создать
-            </Button>
-          </Space>
-        </Form.Item>
-      </Form>
-    </Modal>
-    <ApplicationCreateDialog
-      open={createAppField !== null}
-      unitId={unitId}
-      onCancel={() => setCreateAppField(null)}
-      onCreated={onApplicationCreated}
-    />
+        </Form>
+      </DependsOnModalShell>
+      <ApplicationCreateDialog
+        open={createAppField !== null}
+        unitId={unitId}
+        onCancel={() => setCreateAppField(null)}
+        onCreated={onApplicationCreated}
+      />
     </>
   );
 }
