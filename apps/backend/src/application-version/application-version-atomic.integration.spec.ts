@@ -1,7 +1,9 @@
-import { EventEmitter2 } from '@nestjs/event-emitter';
 import neo4j, { type Driver } from 'neo4j-driver';
 import { VersionStatus } from '@stellode/models';
 import { Neo4jService } from '../neo4j/neo4j.service';
+import { ApplicationVersionCompositionService } from './application-version-composition.service';
+import { ApplicationVersionPreviewService } from './application-version-preview.service';
+import { ApplicationVersionReleaseService } from './application-version-release.service';
 import { ApplicationVersionService } from './application-version.service';
 
 const uri = process.env.NEO4J_URI ?? 'bolt://localhost:7687';
@@ -21,9 +23,11 @@ describe('ApplicationVersionService atomic release (integration)', () => {
   beforeAll(() => {
     driver = neo4j.driver(uri, neo4j.auth.basic(user, password));
     neo4jService = new Neo4jService(driver);
-    service = new ApplicationVersionService(neo4jService, {
-      emit: jest.fn(),
-    } as unknown as EventEmitter2);
+    service = new ApplicationVersionService(
+      new ApplicationVersionCompositionService(neo4jService),
+      new ApplicationVersionReleaseService(neo4jService),
+      new ApplicationVersionPreviewService(neo4jService),
+    );
   });
 
   afterAll(async () => {

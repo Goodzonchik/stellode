@@ -2,6 +2,9 @@ import { BadRequestException, ConflictException, NotFoundException } from '@nest
 import { Test } from '@nestjs/testing';
 import { ApplicationVersionStatus, VersionStatus } from '@stellode/models';
 import { Neo4jService } from '../neo4j/neo4j.service';
+import { ApplicationVersionCompositionService } from './application-version-composition.service';
+import { ApplicationVersionPreviewService } from './application-version-preview.service';
+import { ApplicationVersionReleaseService } from './application-version-release.service';
 import { ApplicationVersionService } from './application-version.service';
 
 describe('ApplicationVersionService', () => {
@@ -25,6 +28,9 @@ describe('ApplicationVersionService', () => {
     };
     const moduleRef = await Test.createTestingModule({
       providers: [
+        ApplicationVersionCompositionService,
+        ApplicationVersionReleaseService,
+        ApplicationVersionPreviewService,
         ApplicationVersionService,
         { provide: Neo4jService, useValue: neo4j },
       ],

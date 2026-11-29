@@ -2,6 +2,10 @@ import { BadRequestException, ConflictException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { ComponentVersionService } from '../component-version/component-version.service';
 import { Neo4jService } from '../neo4j/neo4j.service';
+import { FeatureVersionBindingsService } from './feature-version-bindings.service';
+import { FeatureVersionDependsOnService } from './feature-version-depends-on.service';
+import { FeatureVersionLifecycleService } from './feature-version-lifecycle.service';
+import { FeatureVersionReadinessService } from './feature-version-readiness.service';
 import { FeatureVersionService } from './feature-version.service';
 import {
   FeatureBindingReadinessReason,
@@ -64,6 +68,10 @@ const createService = async (
   const moduleRef = await Test.createTestingModule({
     providers: [
       FeatureVersionService,
+      FeatureVersionLifecycleService,
+      FeatureVersionBindingsService,
+      FeatureVersionDependsOnService,
+      FeatureVersionReadinessService,
       { provide: Neo4jService, useValue: { read, write, writeInTransaction } },
       {
         provide: ComponentVersionService,
@@ -71,7 +79,11 @@ const createService = async (
       },
     ],
   }).compile();
-  return moduleRef.get(FeatureVersionService);
+  return {
+    service: moduleRef.get(FeatureVersionService),
+    lifecycle: moduleRef.get(FeatureVersionLifecycleService),
+    bindings: moduleRef.get(FeatureVersionBindingsService),
+  };
 };
 
 describe('FeatureVersionService', () => {
@@ -126,7 +138,7 @@ describe('FeatureVersionService', () => {
         });
       const write = jest.fn();
 
-      const service = await createService(read, write);
+      const { service } = await createService(read, write);
       const result = await service.getFeatureVersionsByFeatureElementId('feature-id');
 
       expect(read).toHaveBeenCalledWith(
@@ -200,7 +212,7 @@ describe('FeatureVersionService', () => {
         return { records: [] };
       });
 
-      const service = await createService(read);
+      const { service } = await createService(read);
       const result = await service.getFeatureVersionsByFeatureElementId('feature-id');
 
       expect(result).toHaveLength(1);
@@ -262,7 +274,7 @@ describe('FeatureVersionService', () => {
           return { records: [] };
         });
 
-      const service = await createService(read);
+      const { service } = await createService(read);
       const result = await service.getFeatureVersionsByFeatureElementId('feature-id');
 
       const readinessReads = read.mock.calls.filter(
@@ -308,7 +320,7 @@ describe('FeatureVersionService', () => {
         return { records: [] };
       });
 
-      const service = await createService(read);
+      const { service } = await createService(read);
       const result = await service.checkReadyToProduction('fv1');
 
       expect(result.readyToProduction).toBe(false);
@@ -338,7 +350,7 @@ describe('FeatureVersionService', () => {
         return { records: [] };
       });
 
-      const service = await createService(read);
+      const { service } = await createService(read);
       const result = await service.checkReadyToProduction('fv1');
 
       expect(result.readyToProduction).toBe(false);
@@ -370,7 +382,7 @@ describe('FeatureVersionService', () => {
         return { records: [] };
       });
 
-      const service = await createService(read);
+      const { service } = await createService(read);
       const result = await service.checkReadyToProduction('fv1');
 
       expect(result.readyToProduction).toBe(false);
@@ -399,7 +411,7 @@ describe('FeatureVersionService', () => {
         return { records: [] };
       });
 
-      const service = await createService(read);
+      const { service } = await createService(read);
       const result = await service.checkReadyToProduction('fv1');
 
       expect(result.readyToProduction).toBe(false);
@@ -428,7 +440,7 @@ describe('FeatureVersionService', () => {
         return { records: [] };
       });
 
-      const service = await createService(read);
+      const { service } = await createService(read);
       const result = await service.checkReadyToProduction('fv1');
 
       expect(result.readyToProduction).toBe(true);
@@ -475,7 +487,7 @@ describe('FeatureVersionService', () => {
         return { records: [] };
       });
 
-      const service = await createService(read);
+      const { service } = await createService(read);
       const result = await service.checkReadyToProduction('fv1');
 
       expect(result.bindings).toHaveLength(2);
@@ -508,7 +520,7 @@ describe('FeatureVersionService', () => {
       });
       const write = jest.fn();
 
-      const service = await createService(read, write);
+      const { service } = await createService(read, write);
       const publishSpy = jest.spyOn(service, 'publish');
       const result = await service.checkReadyToProduction('fv1');
 
@@ -561,7 +573,7 @@ describe('FeatureVersionService', () => {
         return { records: [] };
       });
 
-      const service = await createService(read);
+      const { service } = await createService(read);
       const result = await service.checkReadyToProduction('fv1');
 
       expect(result.readyToProduction).toBe(false);
@@ -609,7 +621,7 @@ describe('FeatureVersionService', () => {
         return { records: [] };
       });
 
-      const service = await createService(read);
+      const { service } = await createService(read);
       const result = await service.checkReadyToProduction('fv1');
 
       expect(result.readyToProduction).toBe(true);
@@ -634,7 +646,7 @@ describe('FeatureVersionService', () => {
         return { records: [] };
       });
       const write = jest.fn();
-      const service = await createService(read, write);
+      const { service } = await createService(read, write);
 
       await expect(service.publish({ featureVersionId: 'fv1' })).rejects.toThrow(
         /Нет связанных компонентов/,
@@ -675,7 +687,7 @@ describe('FeatureVersionService', () => {
       const write = jest.fn().mockResolvedValue({
         records: [{ get: () => mkFvNode({ id: 'fv1', status: 'active' }) }],
       });
-      const service = await createService(read, write);
+      const { service } = await createService(read, write);
 
       await service.publish({ featureVersionId: 'fv1' });
 
@@ -714,7 +726,7 @@ describe('FeatureVersionService', () => {
         return { records: [] };
       });
       const write = jest.fn();
-      const service = await createService(read, write);
+      const { service } = await createService(read, write);
 
       await expect(service.publish({ featureVersionId: 'fv1' })).rejects.toThrow(
         /missing current release for applications: app-missing/,
@@ -776,7 +788,7 @@ describe('FeatureVersionService', () => {
           };
         },
       );
-      const service = await createService(read, write);
+      const { service } = await createService(read, write);
 
       await service.publish({ featureVersionId: 'fv1' });
 
@@ -792,7 +804,7 @@ describe('FeatureVersionService', () => {
         records: [{ get: () => mkFvNode({ id: 'fv1', status: 'active' }) }],
       });
       const write = jest.fn();
-      const service = await createService(read, write);
+      const { service } = await createService(read, write);
       await expect(
         service.transition({ featureVersionId: 'fv1', status: VersionStatus.Deprecated }),
       ).rejects.toThrow(BadRequestException);
@@ -819,7 +831,7 @@ describe('FeatureVersionService', () => {
         return { records: [] };
       });
       const write = jest.fn();
-      const service = await createService(read, write);
+      const { service } = await createService(read, write);
 
       await expect(
         service.transition({ featureVersionId: 'fv1', status: VersionStatus.Active }),
@@ -859,7 +871,7 @@ describe('FeatureVersionService', () => {
         records: [{ get: () => mkFvNode({ id: 'fv1', status: 'active' }) }],
       });
 
-      const service = await createService(read, write);
+      const { service } = await createService(read, write);
       await service.transition({ featureVersionId: 'fv1', status: VersionStatus.Active });
 
       expect(write).toHaveBeenCalledTimes(1);
@@ -883,7 +895,7 @@ describe('FeatureVersionService', () => {
       const write = jest.fn().mockResolvedValue({
         records: [{ get: () => mkFvNode({ id: 'fv1', status: 'unactive' }) }],
       });
-      const service = await createService(read, write);
+      const { service } = await createService(read, write);
 
       await service.transition({ featureVersionId: 'fv1', status: VersionStatus.Unactive });
 
@@ -900,7 +912,7 @@ describe('FeatureVersionService', () => {
       const write = jest.fn().mockResolvedValue({
         records: [{ get: () => mkFvNode({ id: 'fv1', status: 'draft' }) }],
       });
-      const service = await createService(read, write);
+      const { service } = await createService(read, write);
 
       await service.transition({ featureVersionId: 'fv1', status: VersionStatus.Draft });
 
@@ -925,7 +937,7 @@ describe('FeatureVersionService', () => {
       const write = jest.fn().mockResolvedValue({
         records: [{ get: () => mkFvNode({ id: 'fv1', status: 'active' }) }],
       });
-      const service = await createService(read, write);
+      const { service } = await createService(read, write);
 
       await service.transition({ featureVersionId: 'fv1', status: VersionStatus.Active });
 
@@ -1006,7 +1018,7 @@ describe('FeatureVersionService', () => {
           };
         },
       );
-      const service = await createService(read, write);
+      const { service } = await createService(read, write);
 
       await service.transition({ featureVersionId: 'fv1', status: VersionStatus.Active });
       await service.transition({ featureVersionId: 'fv1', status: VersionStatus.Draft });
@@ -1028,7 +1040,7 @@ describe('FeatureVersionService', () => {
         return { records: [mkRecord({ fv: mkFvNode({ id: 'fv1', status: 'unactive' }) })] };
       });
       const write = jest.fn();
-      const service = await createService(read, write);
+      const { service } = await createService(read, write);
 
       await expect(
         service.transition({ featureVersionId: 'fv1', status: VersionStatus.Active }),
@@ -1046,7 +1058,7 @@ describe('FeatureVersionService', () => {
         return { records: [mkRecord({ fv: mkFvNode({ id: 'fv1', status: 'unactive' }) })] };
       });
       const write = jest.fn();
-      const service = await createService(read, write);
+      const { service } = await createService(read, write);
 
       await expect(
         service.transition({ featureVersionId: 'fv1', status: VersionStatus.Active }),
@@ -1130,12 +1142,12 @@ describe('FeatureVersionService', () => {
       const create = jest.fn().mockResolvedValue({ id: 'cv-2' });
       const read = raiseReads('active');
       const write = jest.fn().mockResolvedValue({ records: [] });
-      const service = await createService(read, write, {
+      const { service, bindings } = await createService(read, write, {
         componentVersionService: { create },
       });
       const patchSpy = jest
-        .spyOn(service, 'patchUsesComponentVersions')
-        .mockResolvedValue({ id: 'fv-draft' } as never);
+        .spyOn(bindings, 'patchUsesComponentVersions')
+        .mockResolvedValue(undefined);
 
       const result = await service.raiseComponentVersion({
         featureVersionId: 'fv-draft',
@@ -1215,10 +1227,10 @@ describe('FeatureVersionService', () => {
         return { records: [] };
       });
       const write = jest.fn().mockResolvedValue({ records: [] });
-      const service = await createService(read, write, {
+      const { service, bindings } = await createService(read, write, {
         componentVersionService: { create },
       });
-      jest.spyOn(service, 'patchUsesComponentVersions').mockResolvedValue({ id: 'fv-draft' } as never);
+      jest.spyOn(bindings, 'patchUsesComponentVersions').mockResolvedValue(undefined);
 
       await service.raiseComponentVersion({
         featureVersionId: 'fv-draft',
@@ -1245,10 +1257,10 @@ describe('FeatureVersionService', () => {
     it('uses existing toComponentVersionId without create', async () => {
       const create = jest.fn();
       const read = raiseReads('active');
-      const service = await createService(read, jest.fn().mockResolvedValue({ records: [] }), {
+      const { service, bindings } = await createService(read, jest.fn().mockResolvedValue({ records: [] }), {
         componentVersionService: { create },
       });
-      jest.spyOn(service, 'patchUsesComponentVersions').mockResolvedValue({ id: 'fv-draft' } as never);
+      jest.spyOn(bindings, 'patchUsesComponentVersions').mockResolvedValue(undefined);
 
       const result = await service.raiseComponentVersion({
         featureVersionId: 'fv-draft',
@@ -1306,10 +1318,10 @@ describe('FeatureVersionService', () => {
         return { records: [] };
       });
       const write = jest.fn().mockResolvedValue({ records: [] });
-      const service = await createService(read, write, {
+      const { service, bindings } = await createService(read, write, {
         componentVersionService: { create: jest.fn() },
       });
-      jest.spyOn(service, 'patchUsesComponentVersions').mockResolvedValue({ id: 'fv-draft' } as never);
+      jest.spyOn(bindings, 'patchUsesComponentVersions').mockResolvedValue(undefined);
 
       await service.raiseComponentVersion({
         featureVersionId: 'fv-draft',
@@ -1348,7 +1360,7 @@ describe('FeatureVersionService', () => {
 
     it('rejects when from CV is draft and to is omitted', async () => {
       const read = raiseReads('draft');
-      const service = await createService(read, jest.fn());
+      const { service } = await createService(read, jest.fn());
       await expect(
         service.raiseComponentVersion({
           featureVersionId: 'fv-draft',
@@ -1363,7 +1375,7 @@ describe('FeatureVersionService', () => {
         new BadRequestException('Component already has a draft version'),
       );
       const read = raiseReads('active');
-      const service = await createService(read, jest.fn(), {
+      const { service } = await createService(read, jest.fn(), {
         componentVersionService: { create },
       });
       await expect(
@@ -1379,7 +1391,7 @@ describe('FeatureVersionService', () => {
       const read = jest.fn().mockResolvedValue({
         records: [mkRecord({ value: 'active' })],
       });
-      const service = await createService(read, jest.fn());
+      const { service } = await createService(read, jest.fn());
       await expect(
         service.raiseComponentVersion({
           featureVersionId: 'fv-active',
@@ -1454,16 +1466,9 @@ describe('FeatureVersionService', () => {
       const write = jest.fn().mockResolvedValue({
         records: [mkRecord({ newDraft: draftNode })],
       });
-      const service = await createService(read, write);
-      jest
-        .spyOn(
-          service as unknown as {
-            appendUsesComponentVersionsNoResolve: (...args: unknown[]) => Promise<void>;
-          },
-          'appendUsesComponentVersionsNoResolve',
-        )
-        .mockResolvedValue(undefined);
-      jest.spyOn(service, 'findOne').mockResolvedValue({
+      const { service, bindings, lifecycle } = await createService(read, write);
+      jest.spyOn(bindings, 'appendUsesComponentVersionsNoResolve').mockResolvedValue(undefined);
+      jest.spyOn(lifecycle, 'findOne').mockResolvedValue({
         id: 'fv-new',
         status: VersionStatus.Draft,
       } as never);
@@ -1575,8 +1580,8 @@ describe('FeatureVersionService', () => {
         resolveIds: ['cv-1'],
       });
       const write = jest.fn();
-      const service = await createService(read, write);
-      jest.spyOn(service, 'findOne').mockResolvedValue({ id: 'fv-draft' } as never);
+      const { service, lifecycle } = await createService(read, write);
+      jest.spyOn(lifecycle, 'findOne').mockResolvedValue({ id: 'fv-draft' } as never);
 
       await expect(
         service.patchUsesComponentVersions(
@@ -1594,8 +1599,8 @@ describe('FeatureVersionService', () => {
         resolveIds: ['cv-2'],
       });
       const write = jest.fn().mockResolvedValue({ records: [] });
-      const service = await createService(read, write);
-      jest.spyOn(service, 'findOne').mockResolvedValue({ id: 'fv-draft' } as never);
+      const { service, lifecycle } = await createService(read, write);
+      jest.spyOn(lifecycle, 'findOne').mockResolvedValue({ id: 'fv-draft' } as never);
 
       await expect(
         service.patchUsesComponentVersions(
@@ -1619,8 +1624,8 @@ describe('FeatureVersionService', () => {
         resolveIds: ['cv-1'],
       });
       const write = jest.fn().mockResolvedValue({ records: [] });
-      const service = await createService(read, write);
-      jest.spyOn(service, 'findOne').mockResolvedValue({ id: 'fv-draft' } as never);
+      const { service, lifecycle } = await createService(read, write);
+      jest.spyOn(lifecycle, 'findOne').mockResolvedValue({ id: 'fv-draft' } as never);
 
       await expect(
         service.patchUsesComponentVersions(
@@ -1644,8 +1649,8 @@ describe('FeatureVersionService', () => {
         resolveIds: ['cv-1', 'cv-2'],
       });
       const write = jest.fn();
-      const service = await createService(read, write);
-      jest.spyOn(service, 'findOne').mockResolvedValue({ id: 'fv-draft' } as never);
+      const { service, lifecycle } = await createService(read, write);
+      jest.spyOn(lifecycle, 'findOne').mockResolvedValue({ id: 'fv-draft' } as never);
 
       await expect(
         service.patchUsesComponentVersions(
@@ -1666,8 +1671,8 @@ describe('FeatureVersionService', () => {
         resolveIds: ['cv-1'],
       });
       const write = jest.fn().mockResolvedValue({ records: [] });
-      const service = await createService(read, write);
-      jest.spyOn(service, 'findOne').mockResolvedValue({ id: 'fv-draft' } as never);
+      const { service, lifecycle } = await createService(read, write);
+      jest.spyOn(lifecycle, 'findOne').mockResolvedValue({ id: 'fv-draft' } as never);
 
       await expect(
         service.patchUsesComponentVersions(
@@ -1690,7 +1695,7 @@ describe('FeatureVersionService', () => {
         records: [mkRecord({ id: 'fv-draft', incoming: [null], outgoing: [null] })],
       });
       const write = jest.fn().mockResolvedValue({ records: [] });
-      const service = await createService(read, write);
+      const { service } = await createService(read, write);
 
       await expect(service.remove('fv-draft')).resolves.toEqual({ id: 'fv-draft' });
 
@@ -1715,7 +1720,7 @@ describe('FeatureVersionService', () => {
         records: [mkRecord({ id: 'fv-draft', incoming: [null], outgoing: [blocking] })],
       });
       const write = jest.fn();
-      const service = await createService(read, write);
+      const { service } = await createService(read, write);
 
       await expect(service.remove('fv-draft')).rejects.toBeInstanceOf(BadRequestException);
       expect(write).not.toHaveBeenCalled();
@@ -1724,7 +1729,7 @@ describe('FeatureVersionService', () => {
     it('rejects when feature version is not a draft', async () => {
       const read = jest.fn().mockResolvedValue({ records: [] });
       const write = jest.fn();
-      const service = await createService(read, write);
+      const { service } = await createService(read, write);
 
       await expect(service.remove('fv-active')).rejects.toBeInstanceOf(BadRequestException);
       await expect(service.remove('fv-active')).rejects.toThrow(
