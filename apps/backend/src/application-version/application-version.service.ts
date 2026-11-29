@@ -4,6 +4,7 @@ import { randomUUID } from 'crypto';
 import {
   ApplicationVersionStatus,
   findDuplicateActiveComponentIds,
+  derivePreviewComponentVersionStatus,
   isApplicationComponentStatus,
   isApplicationStatusLockedToActive,
   parseVersionStatus,
@@ -42,6 +43,34 @@ import type { ComponentVersionStatusChange } from '../common/recompute-component
 const mapAppVersionRow = (node: GraphNode) => {
   const p = node.properties as Record<string, unknown>;
   return { id: (p.id as string) ?? node.id, ...p };
+};
+
+const groupOtherAppEdgeStatuses = (
+  rows: ReadonlyArray<{ readonly id: string; readonly status: string }>,
+): Map<string, ApplicationComponentStatus[]> => {
+  const byCv = new Map<string, ApplicationComponentStatus[]>();
+  for (const row of rows) {
+    if (!isApplicationComponentStatus(row.status)) continue;
+    byCv.set(row.id, [...(byCv.get(row.id) ?? []), row.status]);
+  }
+  return byCv;
+};
+
+const buildHypotheticalEdgeStatuses = (
+  affectedIds: readonly string[],
+  otherAppEdges: ReadonlyMap<string, readonly ApplicationComponentStatus[]>,
+  nextIds: readonly string[],
+  nextStatuses: ReadonlyMap<string, ApplicationComponentStatus>,
+): Map<string, ApplicationComponentStatus[]> => {
+  const nextIdSet = new Set(nextIds);
+  return new Map(
+    affectedIds.map((id) => {
+      const fromOthers = [...(otherAppEdges.get(id) ?? [])];
+      const own = nextIdSet.has(id) ? nextStatuses.get(id) : undefined;
+      const edges = own === undefined ? fromOthers : [...fromOthers, own];
+      return [id, edges] as const;
+    }),
+  );
 };
 
 const normalizeComponents = (
@@ -1162,6 +1191,18 @@ export class ApplicationVersionService {
     );
     const global = await this.buildGlobalLeaving(leavingIds, stillInOtherApps);
 
+    const affectedIds = [...new Set([...currentIds, ...nextIds])];
+    const otherAppEdges = await this.loadOtherAppEdgeStatuses(
+      dto.applicationId,
+      affectedIds,
+    );
+    const edgesAfterOperation = buildHypotheticalEdgeStatuses(
+      affectedIds,
+      otherAppEdges,
+      nextIds,
+      nextStatuses,
+    );
+
     const statusQuery = `
       UNWIND $ids AS cvId
       MATCH (cv:ComponentVersion {id: cvId})
@@ -1169,30 +1210,18 @@ export class ApplicationVersionService {
       RETURN cv.id AS id, cv.version AS version, cv.status AS status,
         coalesce(c.name, cv.name, '') AS componentName
     `;
-    const affectedIds = [...new Set([...currentIds, ...nextIds])];
     const statusRows = await this.neo4jService.read(statusQuery, { ids: affectedIds });
+    const nextIdSet = new Set(nextIds);
     const globalStatusChanges = statusRows.records
       .map((record) => {
         const id = String(record.get('id') ?? '');
         const fromStatus =
           parseVersionStatus(record.get('status')) ?? VersionStatus.Unactive;
-        const staysInNext = nextIds.includes(id);
-        const edgeStatus = nextStatuses.get(id);
-        let toStatus = fromStatus;
-        if (fromStatus === VersionStatus.Draft && staysInNext) {
-          toStatus = VersionStatus.Active;
-        } else if (!staysInNext && !stillInOtherApps.has(id) && leavingIds.includes(id)) {
-          toStatus = VersionStatus.Unactive;
-        } else if (staysInNext && edgeStatus === VersionStatus.Active) {
-          toStatus = VersionStatus.Active;
-        } else if (staysInNext && edgeStatus === VersionStatus.Deprecated) {
-          toStatus =
-            stillInOtherApps.has(id) || currentIds.includes(id)
-              ? fromStatus === VersionStatus.Active
-                ? VersionStatus.Active
-                : VersionStatus.Deprecated
-              : VersionStatus.Deprecated;
-        }
+        const toStatus = derivePreviewComponentVersionStatus(
+          fromStatus,
+          nextIdSet.has(id),
+          edgesAfterOperation.get(id) ?? [],
+        );
         if (toStatus === fromStatus) return null;
         return {
           componentVersionId: id,
@@ -1205,5 +1234,28 @@ export class ApplicationVersionService {
       .filter((row): row is NonNullable<typeof row> => row !== null);
 
     return { inThisApplication, global, globalStatusChanges };
+  }
+
+  private async loadOtherAppEdgeStatuses(
+    applicationId: string,
+    componentVersionIds: readonly string[],
+  ): Promise<Map<string, ApplicationComponentStatus[]>> {
+    if (componentVersionIds.length === 0) return new Map();
+    const query = `
+      UNWIND $ids AS cvId
+      MATCH (av:ApplicationVersion {status: 'current'})-[hc:HAS_COMPONENT]->(cv:ComponentVersion {id: cvId})
+      WHERE av.applicationId <> $applicationId
+      RETURN cv.id AS id, hc.status AS status
+    `;
+    const result = await this.neo4jService.read(query, {
+      ids: componentVersionIds,
+      applicationId,
+    });
+    return groupOtherAppEdgeStatuses(
+      result.records.map((record) => ({
+        id: String(record.get('id') ?? ''),
+        status: String(record.get('status') ?? ''),
+      })),
+    );
   }
 }

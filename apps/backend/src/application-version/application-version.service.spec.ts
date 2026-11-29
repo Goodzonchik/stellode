@@ -284,6 +284,10 @@ describe('ApplicationVersionService', () => {
   });
 
   describe('releasePreview', () => {
+    const recordOf = (fields: Record<string, unknown>) => ({
+      get: (key: string) => fields[key],
+    });
+
     it('rejects empty components for release mode', async () => {
       const read = jest.fn();
       const { service } = await setup(read);
@@ -294,6 +298,187 @@ describe('ApplicationVersionService', () => {
           components: [],
         }),
       ).rejects.toThrow(/components must not be empty/);
+    });
+
+    it('shows Active→Deprecated when staying edge becomes deprecated', async () => {
+      const read = jest
+        .fn()
+        .mockResolvedValueOnce({ records: [recordOf({ value: 'cv1' })] })
+        .mockResolvedValueOnce({ records: [] })
+        .mockResolvedValueOnce({
+          records: [
+            recordOf({
+              id: 'cv1',
+              version: '1.0',
+              status: VersionStatus.Active,
+              componentName: 'Billing',
+            }),
+          ],
+        });
+      const { service } = await setup(read);
+      const result = await service.releasePreview({
+        applicationId: 'app1',
+        mode: 'release',
+        sourceApplicationVersionId: 'av1',
+        components: [{ componentVersionId: 'cv1', status: VersionStatus.Deprecated }],
+      });
+      expect(result.globalStatusChanges).toEqual([
+        {
+          componentVersionId: 'cv1',
+          version: '1.0',
+          componentName: 'Billing',
+          fromStatus: VersionStatus.Active,
+          toStatus: VersionStatus.Deprecated,
+        },
+      ]);
+    });
+
+    it('shows Active→Deprecated when leaving and other app has only deprecated', async () => {
+      const read = jest
+        .fn()
+        .mockResolvedValueOnce({ records: [recordOf({ value: 'cv1' })] })
+        .mockResolvedValueOnce({ records: [recordOf({ value: 'cv1' })] })
+        .mockResolvedValueOnce({
+          records: [
+            recordOf({
+              cvId: 'cv1',
+              version: '1.0',
+              componentName: 'Billing',
+              features: [],
+              services: [],
+              dependsIn: [],
+              dependsOut: [],
+            }),
+          ],
+        })
+        .mockResolvedValueOnce({
+          records: [recordOf({ id: 'cv1', status: VersionStatus.Deprecated })],
+        })
+        .mockResolvedValueOnce({
+          records: [
+            recordOf({
+              id: 'cv1',
+              version: '1.0',
+              status: VersionStatus.Active,
+              componentName: 'Billing',
+            }),
+            recordOf({
+              id: 'cv2',
+              version: '2.0',
+              status: VersionStatus.Active,
+              componentName: 'Other',
+            }),
+          ],
+        });
+      const { service } = await setup(read);
+      const result = await service.releasePreview({
+        applicationId: 'app1',
+        mode: 'release',
+        sourceApplicationVersionId: 'av1',
+        components: [{ componentVersionId: 'cv2', status: VersionStatus.Active }],
+      });
+      expect(result.globalStatusChanges).toContainEqual({
+        componentVersionId: 'cv1',
+        version: '1.0',
+        componentName: 'Billing',
+        fromStatus: VersionStatus.Active,
+        toStatus: VersionStatus.Deprecated,
+      });
+    });
+
+    it('shows Draft→Active for draft intro', async () => {
+      const read = jest
+        .fn()
+        .mockResolvedValueOnce({ records: [] })
+        .mockResolvedValueOnce({
+          records: [
+            recordOf({
+              id: 'cv1',
+              version: '0.1',
+              status: VersionStatus.Draft,
+              componentName: 'New',
+            }),
+          ],
+        });
+      const { service } = await setup(read);
+      const result = await service.releasePreview({
+        applicationId: 'app1',
+        mode: 'release',
+        components: [{ componentVersionId: 'cv1', status: VersionStatus.Active }],
+      });
+      expect(result.globalStatusChanges).toEqual([
+        {
+          componentVersionId: 'cv1',
+          version: '0.1',
+          componentName: 'New',
+          fromStatus: VersionStatus.Draft,
+          toStatus: VersionStatus.Active,
+        },
+      ]);
+    });
+
+    it('shows Active→Unactive when leaving all current apps', async () => {
+      const read = jest
+        .fn()
+        .mockResolvedValueOnce({ records: [recordOf({ value: 'cv1' })] })
+        .mockResolvedValueOnce({ records: [] })
+        .mockResolvedValueOnce({
+          records: [
+            recordOf({
+              cvId: 'cv1',
+              version: '1.0',
+              componentName: 'Billing',
+              features: [],
+              services: [],
+              dependsIn: [],
+              dependsOut: [],
+            }),
+          ],
+        })
+        .mockResolvedValueOnce({
+          records: [
+            recordOf({
+              cvId: 'cv1',
+              version: '1.0',
+              componentName: 'Billing',
+              features: [],
+              services: [],
+              dependsIn: [],
+              dependsOut: [],
+            }),
+          ],
+        })
+        .mockResolvedValueOnce({ records: [] })
+        .mockResolvedValueOnce({
+          records: [
+            recordOf({
+              id: 'cv1',
+              version: '1.0',
+              status: VersionStatus.Active,
+              componentName: 'Billing',
+            }),
+            recordOf({
+              id: 'cv2',
+              version: '2.0',
+              status: VersionStatus.Active,
+              componentName: 'Other',
+            }),
+          ],
+        });
+      const { service } = await setup(read);
+      const result = await service.releasePreview({
+        applicationId: 'app1',
+        mode: 'release',
+        sourceApplicationVersionId: 'av1',
+        components: [{ componentVersionId: 'cv2', status: VersionStatus.Active }],
+      });
+      expect(result.globalStatusChanges).toContainEqual({
+        componentVersionId: 'cv1',
+        version: '1.0',
+        componentName: 'Billing',
+        fromStatus: VersionStatus.Active,
+        toStatus: VersionStatus.Unactive,
+      });
     });
   });
 

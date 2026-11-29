@@ -22,3 +22,19 @@ export const deriveComponentVersionStatus = (
   }
   return VersionStatus.Unactive;
 };
+
+/** Simulates publishDraftOnRelease before recompute for release-preview. */
+export const derivePreviewComponentVersionStatus = (
+  current: VersionStatusType,
+  isIncludedInNextComposition: boolean,
+  applicationStatusesAfterOperation: readonly ApplicationComponentStatus[],
+): VersionStatusType => {
+  const afterDraftPublish =
+    current === VersionStatus.Draft && isIncludedInNextComposition
+      ? VersionStatus.Active
+      : current;
+  return deriveComponentVersionStatus(
+    afterDraftPublish,
+    applicationStatusesAfterOperation,
+  );
+};

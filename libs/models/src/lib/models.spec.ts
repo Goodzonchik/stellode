@@ -5,6 +5,7 @@ import {
   ApplicationVersionStatus,
   ComponentEntityType,
   deriveComponentVersionStatus,
+  derivePreviewComponentVersionStatus,
   isApplicationComponentStatus,
   FeatureEntityType,
   ImpactAnomalyCode,
@@ -87,6 +88,40 @@ describe('deriveComponentVersionStatus', () => {
 
   it('returns unactive when no current application edges', () => {
     expect(deriveComponentVersionStatus(VersionStatus.Active, [])).toBe(VersionStatus.Unactive);
+  });
+});
+
+describe('derivePreviewComponentVersionStatus', () => {
+  it('publishes draft to active when included in next composition', () => {
+    expect(
+      derivePreviewComponentVersionStatus(VersionStatus.Draft, true, [VersionStatus.Active]),
+    ).toBe(VersionStatus.Active);
+  });
+
+  it('keeps draft when not included in next composition', () => {
+    expect(
+      derivePreviewComponentVersionStatus(VersionStatus.Draft, false, [VersionStatus.Active]),
+    ).toBe(VersionStatus.Draft);
+  });
+
+  it('returns deprecated when only deprecated edges remain', () => {
+    expect(
+      derivePreviewComponentVersionStatus(VersionStatus.Active, true, [
+        VersionStatus.Deprecated,
+      ]),
+    ).toBe(VersionStatus.Deprecated);
+  });
+
+  it('returns unactive when no edges remain', () => {
+    expect(
+      derivePreviewComponentVersionStatus(VersionStatus.Active, false, []),
+    ).toBe(VersionStatus.Unactive);
+  });
+
+  it('stays active when another app still has an active edge', () => {
+    expect(
+      derivePreviewComponentVersionStatus(VersionStatus.Active, false, [VersionStatus.Active]),
+    ).toBe(VersionStatus.Active);
   });
 });
 
