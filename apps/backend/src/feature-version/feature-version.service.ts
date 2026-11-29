@@ -638,14 +638,31 @@ export class FeatureVersionService {
     }
   }
 
-  private async reactivateInheritedUnactivePredecessor(featureVersionId: string): Promise<void> {
-    const query = `
-      MATCH (:FeatureVersion {id: $featureVersionId})-[:INHERITED]->(prev:FeatureVersion {status: 'unactive'})
-      WITH prev
-      LIMIT 1
-      SET prev.status = 'active'
-    `;
-    await this.neo4jService.write(query, { featureVersionId });
+  private async assertUnactiveCanActivate(featureVersionId: string): Promise<void> {
+    const result = await this.neo4jService.read(
+      `
+      MATCH (feature:Feature)-[:HAS_VERSION|HAS_DRAFT]->(fv:FeatureVersion {id: $featureVersionId})
+      OPTIONAL MATCH (feature)-[:HAS_VERSION|HAS_DRAFT]->(other:FeatureVersion)
+        WHERE other.id <> $featureVersionId
+      WITH fv, collect(other) AS others
+      RETURN
+        any(o IN others WHERE o.status = 'active') AS hasOtherActive,
+        any(o IN others WHERE o.status <> 'draft' AND toFloat(o.versionNumber) > toFloat(fv.versionNumber)) AS hasNewerNonDraft
+      `,
+      { featureVersionId },
+    );
+    if (result.records.length === 0) {
+      throw new BadRequestException('FeatureVersion not linked to Feature');
+    }
+    const record = result.records[0];
+    if (record.get('hasOtherActive') === true) {
+      throw new BadRequestException('Cannot activate: Feature already has an active version');
+    }
+    if (record.get('hasNewerNonDraft') === true) {
+      throw new BadRequestException(
+        'Cannot activate: only the latest non-draft FeatureVersion can be activated',
+      );
+    }
   }
 
   async checkReadyToProduction(featureVersionId: string): Promise<CheckFeatureVersionReadyResult> {
@@ -696,9 +713,8 @@ export class FeatureVersionService {
 
     if (current === VersionStatus.Active && dto.status === VersionStatus.Unactive) {
       const query = `
-        MATCH (feature:Feature)-[versionLink:HAS_VERSION]->(fv:FeatureVersion {id: $featureVersionId})
+        MATCH (feature:Feature)-[:HAS_VERSION]->(fv:FeatureVersion {id: $featureVersionId})
         SET fv.status = $status
-        DELETE versionLink
         RETURN DISTINCT fv
       `;
       const w = await this.neo4jService.write(query, {
@@ -712,8 +728,11 @@ export class FeatureVersionService {
       const query = `
         MATCH (feature:Feature)-[versionLink:HAS_VERSION]->(fv:FeatureVersion {id: $featureVersionId})
         WHERE NOT (feature)-[:HAS_DRAFT]->(:FeatureVersion)
-        SET fv.status = 'draft'
+        OPTIONAL MATCH (fv)-[pin:PINNED_TO_APPLICATION_VERSION]->()
+        DELETE pin
+        WITH DISTINCT feature, fv, versionLink
         DELETE versionLink
+        SET fv.status = 'draft'
         CREATE (feature)-[:HAS_DRAFT]->(fv)
         RETURN DISTINCT fv
       `;
@@ -721,17 +740,13 @@ export class FeatureVersionService {
       if (w.records.length === 0) {
         throw new BadRequestException('Transition to draft failed: conflict or not current active');
       }
-      await this.reactivateInheritedUnactivePredecessor(id);
       return serializeFv(requireGraphNode(w.records[0].get('fv')));
     }
 
     if (current === VersionStatus.Unactive && dto.status === VersionStatus.Active) {
+      await this.assertUnactiveCanActivate(id);
       const query = `
         MATCH (feature:Feature)-[:HAS_VERSION|HAS_DRAFT]->(fv:FeatureVersion {id: $featureVersionId})
-        WITH DISTINCT feature, fv
-        OPTIONAL MATCH (feature)-[:HAS_VERSION]->(prev:FeatureVersion)
-          WHERE prev.id <> $featureVersionId
-        SET prev.status = 'unactive'
         WITH DISTINCT feature, fv
         OPTIONAL MATCH (fv)<-[oldLink:HAS_VERSION|HAS_DRAFT]-()
         DELETE oldLink

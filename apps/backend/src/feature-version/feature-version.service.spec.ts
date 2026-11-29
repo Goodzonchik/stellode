@@ -912,9 +912,51 @@ describe('FeatureVersionService', () => {
       );
     });
 
-    it('does not create PINNED edges on unactive to active', async () => {
+    it('keeps HAS_VERSION on active to unactive', async () => {
       const read = jest.fn().mockResolvedValue({
-        records: [mkRecord({ fv: mkFvNode({ id: 'fv1', status: 'unactive' }) })],
+        records: [mkRecord({ fv: mkFvNode({ id: 'fv1', status: 'active' }) })],
+      });
+      const write = jest.fn().mockResolvedValue({
+        records: [{ get: () => mkFvNode({ id: 'fv1', status: 'unactive' }) }],
+      });
+      const service = await createService(read, write);
+
+      await service.transition({ featureVersionId: 'fv1', status: VersionStatus.Unactive });
+
+      const writeQuery = String(write.mock.calls[0][0] ?? '');
+      expect(writeQuery).toContain("SET fv.status = $status");
+      expect(writeQuery).not.toContain('DELETE versionLink');
+      expect(writeQuery).not.toMatch(/DELETE\s+versionLink/);
+    });
+
+    it('removes PINNED and does not reactivate predecessor on active to draft', async () => {
+      const read = jest.fn().mockResolvedValue({
+        records: [mkRecord({ fv: mkFvNode({ id: 'fv1', status: 'active' }) })],
+      });
+      const write = jest.fn().mockResolvedValue({
+        records: [{ get: () => mkFvNode({ id: 'fv1', status: 'draft' }) }],
+      });
+      const service = await createService(read, write);
+
+      await service.transition({ featureVersionId: 'fv1', status: VersionStatus.Draft });
+
+      expect(write).toHaveBeenCalledTimes(1);
+      const writeQuery = String(write.mock.calls[0][0] ?? '');
+      expect(writeQuery).toContain('PINNED_TO_APPLICATION_VERSION');
+      expect(writeQuery).toContain('DELETE pin');
+      expect(writeQuery).toContain("SET fv.status = 'draft'");
+      expect(writeQuery).toContain('CREATE (feature)-[:HAS_DRAFT]->(fv)');
+      expect(writeQuery).not.toContain("SET prev.status = 'active'");
+    });
+
+    it('does not create PINNED edges on unactive to active', async () => {
+      const read = jest.fn().mockImplementation(async (query: string) => {
+        if (query.includes('hasOtherActive')) {
+          return {
+            records: [mkRecord({ hasOtherActive: false, hasNewerNonDraft: false })],
+          };
+        }
+        return { records: [mkRecord({ fv: mkFvNode({ id: 'fv1', status: 'unactive' }) })] };
       });
       const write = jest.fn().mockResolvedValue({
         records: [{ get: () => mkFvNode({ id: 'fv1', status: 'active' }) }],
@@ -925,6 +967,43 @@ describe('FeatureVersionService', () => {
 
       const writeQuery = String(write.mock.calls[0][0] ?? '');
       expect(writeQuery).not.toContain('PINNED_TO_APPLICATION_VERSION');
+      expect(writeQuery).not.toContain("SET prev.status = 'unactive'");
+    });
+
+    it('rejects unactive to active when another active exists', async () => {
+      const read = jest.fn().mockImplementation(async (query: string) => {
+        if (query.includes('hasOtherActive')) {
+          return {
+            records: [mkRecord({ hasOtherActive: true, hasNewerNonDraft: false })],
+          };
+        }
+        return { records: [mkRecord({ fv: mkFvNode({ id: 'fv1', status: 'unactive' }) })] };
+      });
+      const write = jest.fn();
+      const service = await createService(read, write);
+
+      await expect(
+        service.transition({ featureVersionId: 'fv1', status: VersionStatus.Active }),
+      ).rejects.toThrow(/already has an active version/);
+      expect(write).not.toHaveBeenCalled();
+    });
+
+    it('rejects unactive to active when a newer non-draft exists', async () => {
+      const read = jest.fn().mockImplementation(async (query: string) => {
+        if (query.includes('hasOtherActive')) {
+          return {
+            records: [mkRecord({ hasOtherActive: false, hasNewerNonDraft: true })],
+          };
+        }
+        return { records: [mkRecord({ fv: mkFvNode({ id: 'fv1', status: 'unactive' }) })] };
+      });
+      const write = jest.fn();
+      const service = await createService(read, write);
+
+      await expect(
+        service.transition({ featureVersionId: 'fv1', status: VersionStatus.Active }),
+      ).rejects.toThrow(/latest non-draft/);
+      expect(write).not.toHaveBeenCalled();
     });
   });
 

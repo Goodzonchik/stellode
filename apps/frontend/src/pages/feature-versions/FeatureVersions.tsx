@@ -21,7 +21,10 @@ import {
   type VersionStatus,
 } from '@stellode/models';
 import { featureVersionDiagramPath } from '../diagrams/spa-diagram-paths';
-import { filterFeatureVersionTransitionTargets } from './filter-feature-version-transition-targets';
+import {
+  buildFeatureVersionTransitionContext,
+  filterFeatureVersionTransitionTargets,
+} from './filter-feature-version-transition-targets';
 import { formatBlockingRelationLine } from './format-blocking-relation-line';
 import type { FeatureVersionBlockingRelation } from './feature-version-blocking-relation';
 import { isEmptyFeatureDraftPublishBlocked } from './is-empty-feature-draft-publish-blocked';
@@ -33,9 +36,15 @@ const formatRelationCount = (count: number | undefined): string | number => {
   const value = count ?? 0;
   return value > 0 ? value : '—';};
 
-const featureVersionTransitionLabel = (target: VersionStatus): string => {
+const featureVersionTransitionLabel = (
+  sourceStatus: VersionStatus,
+  target: VersionStatus,
+): string => {
   if (target === VersionStatusConst.Active) return 'Активировать';
-  if (target === VersionStatusConst.Unactive) return 'Деактивировать';
+  if (target === VersionStatusConst.Unactive) return 'Архивировать';
+  if (sourceStatus === VersionStatusConst.Active && target === VersionStatusConst.Draft) {
+    return 'Вернуть в черновик';
+  }
   return target;
 };
 
@@ -270,9 +279,14 @@ export function FeatureVersions() {
       title: 'Действия',
       render: (_, feature) => {
         const st = parseVersionStatus(feature.status);
+        const transitionContext = buildFeatureVersionTransitionContext(feature, features);
         const targets =
           st !== null
-            ? filterFeatureVersionTransitionTargets(st, allowedTargetsFeatureVersion(st))
+            ? filterFeatureVersionTransitionTargets(
+                st,
+                allowedTargetsFeatureVersion(st),
+                transitionContext,
+              )
             : [];
         const canRemove =
           feature.status === VersionStatusConst.Draft &&
@@ -288,17 +302,21 @@ export function FeatureVersions() {
                 Проверить готовность
               </Button>
             ) : null}
-            {targets.map((t) => (
-              <Button
-                key={t}
-                htmlType="button"
-                type="primary"
-                disabled={t === VersionStatusConst.Active && publishBlocked}
-                onClick={() => void handleTransition(feature, t)}
-              >
-                {featureVersionTransitionLabel(t)}
-              </Button>
-            ))}
+            {targets.map((t) => {
+              const isArchive = t === VersionStatusConst.Unactive;
+              return (
+                <Button
+                  key={t}
+                  htmlType="button"
+                  type={isArchive ? 'default' : 'primary'}
+                  danger={isArchive}
+                  disabled={t === VersionStatusConst.Active && publishBlocked}
+                  onClick={() => void handleTransition(feature, t)}
+                >
+                  {st !== null ? featureVersionTransitionLabel(st, t) : t}
+                </Button>
+              );
+            })}
             <Button htmlType="button" onClick={() => handleView(feature)}>
               {feature.status === VersionStatusConst.Draft ? 'Изменить' : 'Открыть'}
             </Button>
