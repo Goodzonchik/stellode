@@ -1,11 +1,10 @@
-import type { ArchitectureGraph } from '@stellode/models';
+import { mergeArchitectureGraphs, type ArchitectureGraph } from '@stellode/models';
 import {
   diffFeatureVersionCompareSets,
   type FeatureVersionCompareDiff,
 } from './diff-feature-version-compare-sets';
 import { extractFeatureVersionCompareSets } from './extract-feature-version-compare-sets';
 import type { FlatDiagram } from './flat-diagram';
-import { mergeArchitectureGraphs } from './merge-architecture-graphs';
 import { projectFeatureVersionFlatDiagram } from './project-feature-version-flat-diagram';
 import { withImpactFlags } from './with-impact-flags';
 
@@ -32,7 +31,7 @@ export const buildFeatureVersionCompareBase = (
     extractFeatureVersionCompareSets(previousGraph),
   ),
   flat: buildFeatureVersionFlatBase(
-    mergeArchitectureGraphs(currentGraph, previousGraph),
+    mergeArchitectureGraphs(previousGraph, currentGraph),
     featureVersionId,
   ),
 });

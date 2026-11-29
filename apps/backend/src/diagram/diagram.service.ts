@@ -1,13 +1,16 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import type { ArchitectureGraph, Node } from '@stellode/models';
+import {
+  DIAGRAM_LAYER_ORDERS,
+  mergeArchitectureGraphs,
+  orientGraphByLayerOrder,
+} from '@stellode/models';
 import { Neo4jService, type GraphQueryResult } from '../neo4j/neo4j.service';
 import { mergeStarCrossUnitBridges } from './models/cross-unit-diagram';
-import { DIAGRAM_LAYER_ORDERS, orientGraphByLayerOrder } from '@stellode/models';
 import {
   graphQueryResultToArchitectureGraph,
   mergeGraphDiagramResults,
 } from './models/graph-to-architecture-graph';
-import { mergeArchitectureGraphs } from './models/merge-architecture-graph';
 import { excludeArchivedServicesOnProd } from './models/exclude-archived-services-on-prod';
 
 const emptyResult = (): GraphQueryResult => ({ records: [] });

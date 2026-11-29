@@ -1,4 +1,5 @@
 export * from './graph';
+export * from './merge-architecture-graphs';
 export * from './version-status';
 export * from './derive-component-version-status';
 export * from './release-composition-rules';

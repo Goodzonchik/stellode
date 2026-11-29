@@ -1,10 +1,9 @@
 import type { ArchitectureGraph, ViewNode } from '@stellode/models';
-import { ViewNodeType } from '@stellode/models';
+import { mergeArchitectureGraphs, ViewNodeType } from '@stellode/models';
 import { diffFeatureVersionCompareSets } from './diff-feature-version-compare-sets';
 import { extractFeatureVersionCompareSets } from './extract-feature-version-compare-sets';
 import { groupNodesByApplication } from './group-nodes-by-application';
 import { applyFeatureVersionCompareDiffStatus } from './apply-feature-version-compare-diff-status';
-import { mergeArchitectureGraphs } from './merge-architecture-graphs';
 import { projectFeatureVersionFlatDiagram } from './project-feature-version-flat-diagram';
 
 const node = (
@@ -132,7 +131,7 @@ describe('feature version compare pipeline (project → group → mark)', () => 
     expect([...diff.removed.composition]).toEqual(['cv-old::app-1']);
     expect([...diff.added.dependsOn]).toEqual(['cv-new::cv-keep']);
 
-    const merged = mergeArchitectureGraphs(current, previous);
+    const merged = mergeArchitectureGraphs(previous, current);
     const flat = projectFeatureVersionFlatDiagram(merged, 'fv-cur');
     const grouped = groupNodesByApplication(flat.nodes, flat.edges);
     const marked = applyFeatureVersionCompareDiffStatus(
