@@ -49,6 +49,12 @@ export function Units() {
     void loadUnits();
   }, []);
 
+  useEffect(() => {
+    if (!rowsLoaded || !currentUnit) return;
+    if (units.some((unit) => unit.id === currentUnit.id)) return;
+    setUnit(null);
+  }, [rowsLoaded, units, currentUnit, setUnit]);
+
   const rowIds = useMemo(() => new Set(units.map((unit) => unit.id)), [units]);
 
   const onHighlightMismatch = useCallback(() => {
@@ -108,6 +114,14 @@ export function Units() {
     loadUnits();
   };
 
+  const handleDeleteClick = (unit: UnitEntity) => {
+    if (currentUnit !== null && unit.id === currentUnit.id) {
+      showToast('Нельзя удалить текущий юнит', ToastVariant.Warning);
+      return;
+    }
+    parentDelete.openDelete({ id: unit.id, label: unit.name || unit.id });
+  };
+
   const mainUnitId = currentUnit?.id;
 
   const columns: ColumnsType<UnitEntity> = [
@@ -147,13 +161,7 @@ export function Units() {
           <Button htmlType="button" onClick={() => handleOpenDialog(unit)}>
             Изменить
           </Button>
-          <Button
-            htmlType="button"
-            danger
-            onClick={() =>
-              parentDelete.openDelete({ id: unit.id, label: unit.name || unit.id })
-            }
-          >
+          <Button htmlType="button" danger onClick={() => handleDeleteClick(unit)}>
             Удалить
           </Button>
         </div>
