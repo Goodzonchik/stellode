@@ -31,7 +31,8 @@ describe('mergeCypherSetParts with cleared description', () => {
   it('builds SET clause that writes null description', () => {
     const part = optionalDescriptionSet('');
     expect(part).not.toBeNull();
-    const merged = mergeCypherSetParts([part!], 'team');
+    if (part === null) throw new Error('Expected description set part');
+    const merged = mergeCypherSetParts([part], 'team');
     expect(merged.setClause).toBe('SET team.description = $p0_description');
     expect(merged.params).toEqual({ p0_description: null });
   });

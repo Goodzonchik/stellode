@@ -1,5 +1,5 @@
 import type { ArchitectureGraph, ViewNode } from '@stellode/models';
-import { mergeArchitectureGraphs, ViewNodeType } from '@stellode/models';
+import { mergeArchitectureGraphs } from '@stellode/models';
 import { diffFeatureVersionCompareSets } from './diff-feature-version-compare-sets';
 import { extractFeatureVersionCompareSets } from './extract-feature-version-compare-sets';
 import { groupNodesByApplication } from './group-nodes-by-application';
@@ -143,12 +143,8 @@ describe('feature version compare pipeline (project → group → mark)', () => 
     const byDiff = (status: 'added' | 'removed'): ViewNode[] =>
       marked.nodes.filter((n) => n.data.diffStatus === status);
 
-    const addedComponents = byDiff('added').filter(
-      (n) => n.type === ViewNodeType.Custom || n.type === 'custom',
-    );
-    const removedComponents = byDiff('removed').filter(
-      (n) => n.type === ViewNodeType.Custom || n.type === 'custom',
-    );
+    const addedComponents = byDiff('added');
+    const removedComponents = byDiff('removed');
 
     expect(addedComponents.map((n) => n.id)).toContain('app-1::cv-new');
     expect(removedComponents.map((n) => n.id)).toContain('app-1::cv-old');

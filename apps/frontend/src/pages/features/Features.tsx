@@ -53,7 +53,7 @@ export function Features() {
   const unitId = unit?.id;
   const navigate = useNavigate();
 
-  const loadFeatures = async () => {
+  const loadFeatures = useCallback(async (): Promise<void> => {
     if (!unitId) return;
     await runListLoad({
       load: () => featuresApi.list<Feature>(unitId),
@@ -61,7 +61,7 @@ export function Features() {
       setRowsLoaded,
       logLabel: 'features',
     });
-  };
+  }, [runListLoad, unitId]);
 
   const parentDelete = useParentDelete({
     remove: featuresApi.remove,
@@ -71,12 +71,6 @@ export function Features() {
     },
     onUnexpectedError: (err) => toastError(err, 'Не удалось удалить фичу'),
   });
-
-  useEffect(() => {
-    if (!unitId) return;
-    void loadFeatures();
-    void loadServices();
-  }, [unitId]);
 
   const rowIds = useMemo(() => new Set(features.map((feature) => feature.id)), [features]);
 
@@ -99,14 +93,20 @@ export function Features() {
     onMismatch: onHighlightMismatch,
   });
 
-  const loadServices = async () => {
+  const loadServices = useCallback(async (): Promise<void> => {
     if (!unitId) return;
     await runListLoad({
       load: () => servicesApi.list(unitId),
       onSuccess: setServices,
       logLabel: 'services',
     });
-  };
+  }, [runListLoad, unitId]);
+
+  useEffect(() => {
+    if (!unitId) return;
+    void loadFeatures();
+    void loadServices();
+  }, [loadFeatures, loadServices, unitId]);
 
   const handleNavigateToVersions = (feature: Feature) => {
     navigate(`/features/${feature.id}`);

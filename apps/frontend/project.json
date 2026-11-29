@@ -29,6 +29,13 @@
         "command": "vite build"
       }
     },
+    "typecheck": {
+      "executor": "nx:run-commands",
+      "options": {
+        "cwd": "apps/frontend",
+        "command": "tsc --noEmit -p tsconfig.app.json && tsc --noEmit -p tsconfig.node.json"
+      }
+    },
     "preview": {
       "executor": "nx:run-commands",
       "dependsOn": ["build"],

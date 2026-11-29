@@ -15,5 +15,10 @@
     "**/*.integration.spec.ts",
     "jest.config.ts",
     "jest.integration.config.ts"
+  ],
+  "references": [
+    {
+      "path": "../../libs/models/tsconfig.lib.json"
+    }
   ]
 }

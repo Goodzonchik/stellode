@@ -27,14 +27,14 @@ export function Units() {
   const [submitting, setSubmitting] = useState(false);
   const [form] = Form.useForm<{ name: string; description: string }>();
 
-  const loadUnits = async () => {
+  const loadUnits = useCallback(async (): Promise<void> => {
     await runListLoad({
       load: () => unitsApi.list(),
       onSuccess: setUnits,
       setRowsLoaded,
       logLabel: 'units',
     });
-  };
+  }, [runListLoad]);
 
   const parentDelete = useParentDelete({
     remove: unitsApi.remove,
@@ -47,7 +47,7 @@ export function Units() {
 
   useEffect(() => {
     void loadUnits();
-  }, []);
+  }, [loadUnits]);
 
   useEffect(() => {
     if (!rowsLoaded || !currentUnit) return;

@@ -32,6 +32,10 @@ type ExpectEqual<Actual, Expected> = (<T>() => T extends Actual ? 1 : 2) extends
 
 type AssertTrue<T extends true> = T;
 
+const assertType = <T extends true>(value?: T): void => {
+  void value;
+};
+
 describe('parseVersionStatus', () => {
   it('returns null for non-string', () => {
     expect(parseVersionStatus(null)).toBeNull();
@@ -184,18 +188,14 @@ describe('api node entity types', () => {
   });
 
   it('keeps literal type fields on entity models', () => {
-    type _ApplicationType = AssertTrue<ExpectEqual<ApplicationEntity['type'], 'app'>>;
-    type _ApplicationListItemType = AssertTrue<
-      ExpectEqual<ApplicationListItem['type'], 'app'>
-    >;
-    type _TeamType = AssertTrue<ExpectEqual<TeamEntity['type'], 'team'>>;
-    type _ServiceType = AssertTrue<ExpectEqual<ServiceEntity['type'], 'service'>>;
-    type _FeatureType = AssertTrue<ExpectEqual<FeatureWithServices['type'], 'feature'>>;
-    type _ComponentType = AssertTrue<ExpectEqual<ComponentWithTeam['type'], 'component'>>;
-    type _ApplicationVersionType = AssertTrue<
-      ExpectEqual<ApplicationVersionRow['type'], 'applicationVersion'>
-    >;
-    type _UnitType = AssertTrue<ExpectEqual<UnitEntity['type'], 'unit'>>;
+    assertType<AssertTrue<ExpectEqual<ApplicationEntity['type'], 'app'>>>();
+    assertType<AssertTrue<ExpectEqual<ApplicationListItem['type'], 'app'>>>();
+    assertType<AssertTrue<ExpectEqual<TeamEntity['type'], 'team'>>>();
+    assertType<AssertTrue<ExpectEqual<ServiceEntity['type'], 'service'>>>();
+    assertType<AssertTrue<ExpectEqual<FeatureWithServices['type'], 'feature'>>>();
+    assertType<AssertTrue<ExpectEqual<ComponentWithTeam['type'], 'component'>>>();
+    assertType<AssertTrue<ExpectEqual<ApplicationVersionRow['type'], 'applicationVersion'>>>();
+    assertType<AssertTrue<ExpectEqual<UnitEntity['type'], 'unit'>>>();
 
     const application: ApplicationEntity = {
       id: 'a1',

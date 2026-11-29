@@ -36,7 +36,7 @@ export function Applications() {
   const unitId = unit?.id;
   const navigate = useNavigate();
 
-  const loadApplication = async () => {
+  const loadApplication = useCallback(async (): Promise<void> => {
     if (!unitId) return;
     await runListLoad({
       load: async () => {
@@ -47,7 +47,7 @@ export function Applications() {
       setRowsLoaded,
       logLabel: 'application',
     });
-  };
+  }, [runListLoad, unitId]);
 
   const parentDelete = useParentDelete({
     remove: applicationsApi.remove,
@@ -61,7 +61,7 @@ export function Applications() {
   useEffect(() => {
     if (!unitId) return;
     void loadApplication();
-  }, [unitId]);
+  }, [loadApplication, unitId]);
 
   const rowIds = useMemo(
     () => new Set(application.map((app) => app.id)),

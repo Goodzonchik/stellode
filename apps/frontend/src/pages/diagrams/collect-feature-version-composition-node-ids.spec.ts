@@ -40,9 +40,11 @@ describe('collectFeatureVersionCompositionNodeIds', () => {
     ];
     const edges = [edge('u', 'fv', 'app::cv')];
     const ids = collectFeatureVersionCompositionNodeIds(nodes, edges);
+    const appNode = nodes[2];
+    if (appNode === undefined) throw new Error('Expected projected app node');
     expect(ids.has('app::cv')).toBe(true);
     expect(ids.has('cv')).toBe(true);
-    expect(isFeatureVersionCompositionNode(nodes[2]!, ids)).toBe(true);
+    expect(isFeatureVersionCompositionNode(appNode, ids)).toBe(true);
   });
 
   it('collects composition when USES is oriented ComponentVersion → FeatureVersion', () => {

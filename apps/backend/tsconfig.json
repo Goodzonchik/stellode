@@ -4,6 +4,9 @@
   "include": [],
   "references": [
     {
+      "path": "../../libs/models"
+    },
+    {
       "path": "./tsconfig.app.json"
     },
     {

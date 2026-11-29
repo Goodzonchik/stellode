@@ -174,7 +174,10 @@ export function CrossUnitDependsOnDialog(props: CrossUnitDependsOnDialogProps) {
   }, [props.isOpen, pickFeatureId]);
 
   const selectedFv = featureVersions.find((fv) => fv.id === pickFeatureVersionId);
-  const composition = selectedFv?.componentVersions ?? [];
+  const composition = useMemo(
+    () => selectedFv?.componentVersions ?? [],
+    [selectedFv?.componentVersions],
+  );
 
   const unitOptions = useMemo<SelectOption[]>(
     () => units.map((unit) => ({ value: unit.id, label: unit.name })),

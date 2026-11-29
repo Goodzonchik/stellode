@@ -32,7 +32,10 @@ const mergeHints = (previous: CrossUnitHint | undefined, next: CrossUnitHint): C
     const merged = [...asHintList(left), ...asHintList(right)].filter((item) => item !== dash);
     const unique = [...new Set(merged)];
     if (unique.length === 0) return dash;
-    if (unique.length === 1) return unique[0]!;
+    if (unique.length === 1) {
+      const singleValue = unique[0];
+      return singleValue === undefined ? dash : singleValue;
+    }
     return unique;
   };
   return {

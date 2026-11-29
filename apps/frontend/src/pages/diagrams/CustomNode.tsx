@@ -1,4 +1,4 @@
-import { memo, useMemo, type ReactNode } from 'react';
+import { memo, type ReactNode } from 'react';
 import { Handle, type Node, type NodeProps } from '@xyflow/react';
 import { Tooltip } from 'antd';
 import { VersionStatus, type ViewNode } from '@stellode/models';
@@ -110,28 +110,8 @@ export default memo(
       hasIncoming,
       hasOutgoing,
     );
-    const captionText = useMemo(() => captionWithOptionalVersion(data), [
-      data.label,
-      data.actualVersion,
-      data.actualVersionNumber,
-      data.draftVersion,
-      data.draftVersionNumber,
-    ]);
-    const tooltipTitle = useMemo(
-      () => buildTooltipTitle(data),
-      [
-        data.label,
-        data.type,
-        data.status,
-        data.applicationStatus,
-        data.duplicate,
-        data.isDependency,
-        data.actualVersion,
-        data.actualVersionNumber,
-        data.draftVersion,
-        data.draftVersionNumber,
-      ],
-    );
+    const captionText = captionWithOptionalVersion(data);
+    const tooltipTitle = buildTooltipTitle(data);
     const typeKey = normalizeDiagramNodeTypeKey(data.type);
     const hasDiff = data.diffStatus === 'added' || data.diffStatus === 'removed';
     const squareDiffClass =

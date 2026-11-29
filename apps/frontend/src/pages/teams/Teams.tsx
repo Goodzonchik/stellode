@@ -28,7 +28,7 @@ export function Teams() {
   const unitId = unit?.id;
   const navigate = useNavigate();
 
-  const loadTeams = async () => {
+  const loadTeams = useCallback(async (): Promise<void> => {
     if (!unitId) return;
     await runListLoad({
       load: () => teamsApi.list(unitId),
@@ -36,7 +36,7 @@ export function Teams() {
       setRowsLoaded,
       logLabel: 'teams',
     });
-  };
+  }, [runListLoad, unitId]);
 
   const parentDelete = useParentDelete({
     remove: teamsApi.remove,
@@ -50,7 +50,7 @@ export function Teams() {
   useEffect(() => {
     if (!unitId) return;
     void loadTeams();
-  }, [unitId]);
+  }, [loadTeams, unitId]);
 
   const rowIds = useMemo(() => new Set(teams.map((team) => team.id)), [teams]);
 

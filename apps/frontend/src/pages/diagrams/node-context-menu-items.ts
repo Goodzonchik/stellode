@@ -52,7 +52,7 @@ export const buildNodeContextMenuItems = (p: NodeMenuParams): DiagramMenuItem[] 
   const draft =
     anchor?.labels.includes('FeatureVersion') && anchor.status === VersionStatus.Draft;
   const cv = clicked?.labels.includes('ComponentVersion');
-  if (!draft || !cv || p.isFlatComponent === true) return items;
+  if (!draft || !cv || clicked === undefined || p.isFlatComponent === true) return items;
   items.push({
     id: 'fv-add-depends-on',
     label: 'Добавить связь',

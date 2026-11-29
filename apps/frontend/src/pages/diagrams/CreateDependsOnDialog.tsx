@@ -436,10 +436,10 @@ export function CreateDependsOnDialog({
           </>
         )}
 
-        <Divider orientation="left">Потребитель</Divider>
+        <Divider titlePlacement="start">Потребитель</Divider>
         {contextSideFields('consumer', consumerFeatureOptions, consumerFvOptions)}
 
-        <Divider orientation="left">Поставщик</Divider>
+        <Divider titlePlacement="start">Поставщик</Divider>
         {contextSideFields('provider', providerFeatureOptions, providerFvOptions)}
 
         <Form.Item className="entity-modal-form__footer">

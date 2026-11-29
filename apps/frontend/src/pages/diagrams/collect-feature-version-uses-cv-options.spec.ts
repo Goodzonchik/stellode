@@ -10,6 +10,7 @@ const viewNode = (
   return {
     id,
     type: 'custom',
+    draggable: true,
     position: { x: 0, y: 0 },
     data: { label: data.label ?? id, type, ...data },
     ...(parentId !== undefined ? { parentId } : {}),

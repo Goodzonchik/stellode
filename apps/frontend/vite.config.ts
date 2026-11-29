@@ -4,7 +4,7 @@ import path from 'node:path';
 
 export default defineConfig({
   envDir: path.resolve(__dirname, '../..'),
-  plugins: [react()],
+  plugins: [react({})],
   build: {
     outDir: path.resolve(__dirname, '../../dist/apps/frontend'),
     emptyOutDir: true,

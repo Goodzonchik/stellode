@@ -5,7 +5,9 @@ import { ReleaseCompositionTable } from './ReleaseCompositionTable';
 import type { ReleaseComponentRow } from './releaseWizardTypes';
 import styles from './ReleaseWizardForm.module.css';
 
-const toConfirmationRow = (row: ReleaseComponentRow) => ({
+type ConfirmationRow = Parameters<typeof buildReleaseWizardConfirmation>[0][number];
+
+const toConfirmationRow = (row: ReleaseComponentRow): ConfirmationRow => ({
   component: row.component,
   team: row.team,
   componentVersion: {
@@ -27,9 +29,7 @@ export type ReleaseConfirmationStepProps = {
   submitting: boolean;
 };
 
-const formatConfirmRow = (
-  row: ReturnType<typeof toConfirmationRow>,
-) =>
+const formatConfirmRow = (row: ConfirmationRow) =>
   `${row.component.name} v${row.componentVersion.version} (${row.componentVersion.status}, в приложении: ${row.componentVersion.applicationStatus})${
     row.team?.name ? ` — ${row.team.name}` : ''
   }`;

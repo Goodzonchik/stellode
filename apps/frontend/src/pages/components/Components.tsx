@@ -52,7 +52,7 @@ export function Components() {
 
   const unitId = unit?.id;
 
-  const loadComponents = async () => {
+  const loadComponents = useCallback(async (): Promise<void> => {
     if (!unitId) return;
     await runListLoad({
       load: async () => (await componentsApi.list(unitId)) as ComponentNode[],
@@ -60,7 +60,7 @@ export function Components() {
       setRowsLoaded,
       logLabel: 'components',
     });
-  };
+  }, [runListLoad, unitId]);
 
   const parentDelete = useParentDelete({
     remove: componentsApi.remove,
@@ -70,12 +70,6 @@ export function Components() {
     },
     onUnexpectedError: (err) => toastError(err, 'Не удалось удалить компонент'),
   });
-
-  useEffect(() => {
-    if (!unitId) return;
-    void loadComponents();
-    void loadTeams();
-  }, [unitId]);
 
   const rowIds = useMemo(
     () => new Set(components.map((component) => component.id)),
@@ -106,7 +100,7 @@ export function Components() {
     onMismatch: onHighlightMismatch,
   });
 
-  const loadTeams = async () => {
+  const loadTeams = useCallback(async (): Promise<void> => {
     if (!unitId) return;
     try {
       setTeams(await teamsApi.list(unitId));
@@ -114,7 +108,13 @@ export function Components() {
       console.error('Error loading teams:', err);
       toastError(err);
     }
-  };
+  }, [toastError, unitId]);
+
+  useEffect(() => {
+    if (!unitId) return;
+    void loadComponents();
+    void loadTeams();
+  }, [loadComponents, loadTeams, unitId]);
 
   const openEditDialog = (component: ComponentNode) => {
     setEditingComponent(component);

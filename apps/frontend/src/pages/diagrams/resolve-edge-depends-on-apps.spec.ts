@@ -5,8 +5,8 @@ describe('resolveEdgeDependsOnApps', () => {
     expect(
       resolveEdgeDependsOnApps(
         { consumerApplicationId: 'edge-c', providerApplicationId: 'edge-p' },
-        { data: { label: 's', applicationId: 'node-c' } },
-        { data: { label: 't', applicationId: 'node-p' } },
+        { data: { label: 's', type: 'componentVersion', applicationId: 'node-c' } },
+        { data: { label: 't', type: 'componentVersion', applicationId: 'node-p' } },
       ),
     ).toEqual({
       consumerApplicationId: 'edge-c',
@@ -18,8 +18,8 @@ describe('resolveEdgeDependsOnApps', () => {
     expect(
       resolveEdgeDependsOnApps(
         {},
-        { data: { label: 's', applicationId: 'node-c' } },
-        { data: { label: 't', applicationId: 'node-p' } },
+        { data: { label: 's', type: 'componentVersion', applicationId: 'node-c' } },
+        { data: { label: 't', type: 'componentVersion', applicationId: 'node-p' } },
       ),
     ).toEqual({
       consumerApplicationId: 'node-c',

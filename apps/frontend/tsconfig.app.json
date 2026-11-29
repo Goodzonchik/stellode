@@ -25,7 +25,10 @@
     },
     "noUncheckedSideEffectImports": true
   },
-  "include": [
-    "src"
+  "include": ["src"],
+  "references": [
+    {
+      "path": "../../libs/models/tsconfig.lib.json"
+    }
   ]
 }

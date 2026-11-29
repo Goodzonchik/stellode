@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { EditOutlined } from '@ant-design/icons';
 import { applicationVersionsApi } from '../../api/application-versions-api';
 import { Button, Space, Table, Tooltip } from 'antd';
@@ -25,12 +25,7 @@ export function ApplicationVersions() {
   const [revertSourceId, setRevertSourceId] = useState<string | null>(null);
   const [renameRow, setRenameRow] = useState<ApplicationVersionRow | null>(null);
 
-  useEffect(() => {
-    if (!applicationElementId) return;
-    loadRows();
-  }, [applicationElementId]);
-
-  const loadRows = async () => {
+  const loadRows = useCallback(async (): Promise<void> => {
     if (!applicationElementId) return;
     try {
       const data = await applicationVersionsApi.list(applicationElementId);
@@ -39,7 +34,12 @@ export function ApplicationVersions() {
       console.error('Error loading application versions:', err);
       showToast(getErrorMessage(err), ToastVariant.Error);
     }
-  };
+  }, [applicationElementId, showToast]);
+
+  useEffect(() => {
+    if (!applicationElementId) return;
+    void loadRows();
+  }, [applicationElementId, loadRows]);
 
   const openRevertModal = () => {
     const currentRow = rows.find((row) => row.status === ApplicationVersionStatus.Current);

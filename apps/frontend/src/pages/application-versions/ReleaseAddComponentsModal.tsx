@@ -44,6 +44,7 @@ const toPick = (row: ReleaseCatalogRow, versionId: string): CatalogPickItem | nu
 };
 
 export function ReleaseAddComponentsModal(props: ReleaseAddComponentsModalProps) {
+  const { compositionRows, onAdd, onClose, onLoadCatalog, open, unitComponents, unitId } = props;
   const [nameFilter, setNameFilter] = useState('');
   const [teamFilter, setTeamFilter] = useState('');
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -51,18 +52,18 @@ export function ReleaseAddComponentsModal(props: ReleaseAddComponentsModalProps)
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
-    if (!props.open) return;
+    if (!open) return;
     setNameFilter('');
     setTeamFilter('');
     setSelectedIds([]);
     setVersionByComponent({});
     setLoading(true);
-    void props.onLoadCatalog().finally(() => setLoading(false));
-  }, [props.open, props.onLoadCatalog]);
+    void onLoadCatalog().finally(() => setLoading(false));
+  }, [onLoadCatalog, open]);
 
   const catalogRows = useMemo(
-    () => buildReleaseCatalogRows(props.unitComponents, props.compositionRows),
-    [props.unitComponents, props.compositionRows],
+    () => buildReleaseCatalogRows(unitComponents, compositionRows),
+    [compositionRows, unitComponents],
   );
 
   useEffect(() => {
@@ -139,25 +140,25 @@ export function ReleaseAddComponentsModal(props: ReleaseAddComponentsModalProps)
         return toPick(row, versionByComponent[componentId] ?? row.defaultComponentVersionId);
       })
       .filter((pick): pick is CatalogPickItem => pick !== null);
-    props.onAdd(picks);
-    props.onClose();
+    onAdd(picks);
+    onClose();
   };
 
   return (
     <Modal
-      open={props.open}
+      open={open}
       title="Добавить компоненты"
-      onCancel={props.onClose}
+      onCancel={onClose}
       width={820}
       footer={
         <Space>
-          <Button htmlType="button" onClick={props.onClose}>
+          <Button htmlType="button" onClick={onClose}>
             Закрыть
           </Button>
           <Button
             htmlType="button"
             type="primary"
-            disabled={selectedIds.length === 0 || !props.unitId}
+            disabled={selectedIds.length === 0 || !unitId}
             onClick={submit}
           >
             Добавить выбранные

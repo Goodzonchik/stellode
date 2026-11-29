@@ -7,7 +7,7 @@
       "path": "./apps/backend"
     },
     {
-      "path": "./apps/frontend"
+      "path": "./libs/models"
     }
   ]
 }

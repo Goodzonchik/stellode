@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useCallback } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { componentVersionsApi } from '../../api/component-versions-api';
 import { Button, Input, Modal, Table } from 'antd';
@@ -35,12 +35,7 @@ export function ComponentVersions() {
     );
   }, [rows]);
 
-  useEffect(() => {
-    if (!componentElementId) return;
-    loadRows();
-  }, [componentElementId]);
-
-  const loadRows = async () => {
+  const loadRows = useCallback(async (): Promise<void> => {
     if (!componentElementId) return;
     try {
       const data = await componentVersionsApi.list(componentElementId);
@@ -49,7 +44,12 @@ export function ComponentVersions() {
       console.error('Error loading component versions:', err);
       showToast(getErrorMessage(err), ToastVariant.Error);
     }
-  };
+  }, [componentElementId, showToast]);
+
+  useEffect(() => {
+    if (!componentElementId) return;
+    void loadRows();
+  }, [componentElementId, loadRows]);
 
   const openCreateModal = () => {
     setCreateVersion(suggestedVersion);

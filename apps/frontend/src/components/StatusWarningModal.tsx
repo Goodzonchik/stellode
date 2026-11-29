@@ -31,6 +31,7 @@ const renderNameList = (names: readonly string[]) => (
 );
 
 export const StatusWarningModal = (props: StatusWarningModalProps) => {
+  const { target, onClose } = props;
   const { showToast } = useToast();
   const [step, setStep] = useState<'candidates' | 'details'>('details');
   const [candidates, setCandidates] = useState<StatusWarningCandidate[]>([]);
@@ -38,13 +39,12 @@ export const StatusWarningModal = (props: StatusWarningModalProps) => {
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
-    if (props.target === null) {
+    if (target === null) {
       setCandidates([]);
       setDetails(null);
       setStep('details');
       return;
     }
-    const target = props.target;
     let cancelled = false;
     const load = async (): Promise<void> => {
       setLoading(true);
@@ -77,7 +77,7 @@ export const StatusWarningModal = (props: StatusWarningModalProps) => {
           getErrorMessage(error, 'Не удалось загрузить предупреждение'),
           ToastVariant.Error,
         );
-        props.onClose();
+        onClose();
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -86,7 +86,7 @@ export const StatusWarningModal = (props: StatusWarningModalProps) => {
     return () => {
       cancelled = true;
     };
-  }, [props.target, props.onClose, showToast]);
+  }, [onClose, showToast, target]);
 
   const selectCandidate = async (candidate: StatusWarningCandidate): Promise<void> => {
     setLoading(true);
@@ -162,16 +162,16 @@ export const StatusWarningModal = (props: StatusWarningModalProps) => {
 
   return (
     <Modal
-      open={props.target !== null}
+      open={target !== null}
       title={title}
-      onCancel={props.onClose}
+      onCancel={onClose}
       footer={[
         step === 'details' && candidates.length > 1 ? (
           <Button key="back" onClick={() => setStep('candidates')}>
             Назад
           </Button>
         ) : null,
-        <Button key="close" type="primary" onClick={props.onClose}>
+        <Button key="close" type="primary" onClick={onClose}>
           Закрыть
         </Button>,
       ].filter(Boolean)}

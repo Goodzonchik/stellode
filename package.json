@@ -8,6 +8,8 @@
   "scripts": {
     "f": "nx serve frontend",
     "b": "nx serve backend",
+    "lint": "nx run-many --target=lint --projects=backend,models,frontend",
+    "lint:fix": "npm run lint -- --fix",
     "test:backend": "nx run backend:test",
     "test:backend:ci": "nx run backend:test --configuration=ci",
     "test:backend:integration": "nx run backend:integration-test",
@@ -22,6 +24,7 @@
     "db:seed": "node scripts/db-seed.mjs",
     "db:reset": "node scripts/db-reset.mjs",
     "help:sync": "node scripts/help-sync.mjs",
+    "typecheck": "nx run-many --target=typecheck --projects=backend,models,frontend",
     "format": "prettier . --write --ignore-unknown",
     "format:check": "prettier . --check --ignore-unknown"
   },
@@ -65,6 +68,7 @@
     "dotenv": "^17.2.3",
     "eslint": "^9.8.0",
     "eslint-config-prettier": "^10.0.0",
+    "eslint-plugin-react-hooks": "^7.0.1",
     "jest": "^30.0.0",
     "jest-environment-jsdom": "^30.5.2",
     "jsonc-eslint-parser": "^2.1.0",

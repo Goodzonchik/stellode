@@ -1,10 +1,10 @@
-import axios from 'axios';
+import axios, { type AxiosError } from 'axios';
 import { getErrorMessage } from './axios-error';
 
 const createAxiosError = (
   message: string,
   response?: { status: number; data: unknown },
-): axios.AxiosError => {
+): AxiosError => {
   const error = new axios.AxiosError(message);
   if (!response) return error;
   error.response = {

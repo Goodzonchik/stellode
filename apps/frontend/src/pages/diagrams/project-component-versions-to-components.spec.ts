@@ -38,12 +38,13 @@ describe('projectComponentVersionsToComponents', () => {
     ];
     const out = projectComponentVersionsToComponents(nodes, edges);
     const projected = byId(out.nodes, 'cv');
+    if (projected === undefined) throw new Error('Expected projected component node');
     expect(projected?.data.type).toBe('component');
     expect(projected?.data.label).toBe('Auth');
     expect(projected?.data.actualVersion).toBe('1.0.0');
     expect(projected?.data.status).toBe('active');
     expect(projected?.data.sourceId).toBe('cv');
-    expect(captionWithOptionalVersion(projected!.data)).toBe('Auth · 1.0.0');
+    expect(captionWithOptionalVersion(projected.data)).toBe('Auth · 1.0.0');
     expect(byId(out.nodes, 'c')).toBeUndefined();
     expect(out.edges.some((e) => e.relationshipType === 'HAS_VERSION')).toBe(false);
     expect(out.edges.find((e) => e.relationshipType === 'USES_COMPONENT_VERSION')?.target).toBe('cv');

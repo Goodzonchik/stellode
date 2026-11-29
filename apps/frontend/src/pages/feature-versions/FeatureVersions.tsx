@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useCallback } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { featureVersionsApi } from '../../api/feature-versions-api';
 import { impactApi } from '../../api/impact-api';
@@ -87,12 +87,7 @@ export function FeatureVersions() {
     );
   }, [features]);
 
-  useEffect(() => {
-    if (!featureElementId) return;
-    loadFeatures();
-  }, [featureElementId]);
-
-  const loadFeatures = async () => {
+  const loadFeatures = useCallback(async (): Promise<void> => {
     if (!featureElementId) return;
     try {
       const data = await featureVersionsApi.list<Feature>(featureElementId);
@@ -101,7 +96,12 @@ export function FeatureVersions() {
       console.error('Error loading features:', err);
       showToast(getErrorMessage(err), ToastVariant.Error);
     }
-  };
+  }, [featureElementId, showToast]);
+
+  useEffect(() => {
+    if (!featureElementId) return;
+    void loadFeatures();
+  }, [featureElementId, loadFeatures]);
 
   const { checkReady, modalOpen, result, closeModal } = useFeatureVersionReadinessCheck(() => {
     void loadFeatures();
