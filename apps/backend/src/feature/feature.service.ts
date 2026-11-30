@@ -57,6 +57,10 @@ export class FeatureService {
     });
     const id = randomUUID();
     const versionId = randomUUID();
+    const edges = (data.serviceIds ?? []).map((serviceId) => ({
+      serviceId,
+      edgeId: randomUUID(),
+    }));
 
     const query = `
       MATCH (unit:Unit {id: $unitId})
@@ -79,6 +83,13 @@ export class FeatureService {
         type: 'featureVersion'
       })
       CREATE (feature)-[:HAS_DRAFT]->(featureVersion)
+      WITH feature
+      CALL {
+        WITH feature
+        UNWIND $edges AS edge
+        MATCH (service:Service {id: edge.serviceId})
+        CREATE (service)-[:AGGREGATES {id: edge.edgeId, deleted: false}]->(feature)
+      }
       RETURN feature
     `;
 
@@ -88,23 +99,10 @@ export class FeatureService {
       versionId,
       name,
       description: data.description ? data.description : null,
+      edges,
     });
     const node = result.records[0]?.get('feature');
-    const feature = isGraphNode(node) ? mapNodeToFeature(node) : null;
-
-    if (feature && data.serviceIds && data.serviceIds.length > 0) {
-      for (const serviceId of data.serviceIds) {
-        await this.neo4jService.write(
-          `
-          MATCH (service:Service {id: $serviceId}), (feature:Feature {id: $featureId})
-          CREATE (service)-[:AGGREGATES {id: $edgeId, deleted: false}]->(feature)
-          `,
-          { serviceId, featureId: feature.id, edgeId: randomUUID() },
-        );
-      }
-    }
-
-    return feature;
+    return isGraphNode(node) ? mapNodeToFeature(node) : null;
   }
 
   async findAll(data: { unitId: string }) {

@@ -29,6 +29,14 @@ const mkFindAllRecord = (args: {
   },
 });
 
+const uniquenessNoDuplicate = () => ({
+  records: [{ get: (key: string) => (key === 'exists' ? false : undefined) }],
+});
+
+const mkFeatureCreateRecord = (props: Record<string, unknown>) => ({
+  records: [{ get: (key: string) => (key === 'feature' ? mkNode(props) : undefined) }],
+});
+
 describe('FeatureService', () => {
   const setup = async (readImpl: jest.Mock, writeImpl?: jest.Mock) => {
     const neo4j = {
@@ -40,6 +48,56 @@ describe('FeatureService', () => {
     }).compile();
     return { service: moduleRef.get(FeatureService), neo4j };
   };
+
+  describe('create', () => {
+    it('creates feature and AGGREGATES in a single write when serviceIds given', async () => {
+      const read = jest.fn().mockResolvedValueOnce(uniquenessNoDuplicate());
+      const write = jest
+        .fn()
+        .mockResolvedValue(mkFeatureCreateRecord(featureProps({ name: 'Alpha' })));
+      const { service, neo4j } = await setup(read, write);
+
+      const created = await service.create({
+        unitId: 'u1',
+        name: 'Alpha',
+        serviceIds: ['s1', 's2'],
+      });
+
+      expect(created).toMatchObject({
+        id: 'f1',
+        unitId: 'u1',
+        name: 'Alpha',
+        services: [],
+      });
+      expect(neo4j.read).toHaveBeenCalledTimes(1);
+      expect(neo4j.write).toHaveBeenCalledTimes(1);
+      const query = neo4j.write.mock.calls[0][0] as string;
+      const params = neo4j.write.mock.calls[0][1] as {
+        edges: ReadonlyArray<{ serviceId: string; edgeId: string }>;
+      };
+      expect(query).toContain('UNWIND $edges');
+      expect(query).toContain('AGGREGATES');
+      expect(query).toContain('CALL');
+      expect(params.edges).toHaveLength(2);
+      expect(params.edges.map((edge) => edge.serviceId)).toEqual(['s1', 's2']);
+      expect(params.edges.every((edge) => edge.edgeId.length > 0)).toBe(true);
+    });
+
+    it('creates feature with empty edges when serviceIds omitted', async () => {
+      const read = jest.fn().mockResolvedValueOnce(uniquenessNoDuplicate());
+      const write = jest
+        .fn()
+        .mockResolvedValue(mkFeatureCreateRecord(featureProps({ name: 'Beta' })));
+      const { service, neo4j } = await setup(read, write);
+
+      const created = await service.create({ unitId: 'u1', name: 'Beta' });
+
+      expect(created).toMatchObject({ id: 'f1', name: 'Beta' });
+      expect(neo4j.write).toHaveBeenCalledTimes(1);
+      const params = neo4j.write.mock.calls[0][1] as { edges: unknown[] };
+      expect(params.edges).toEqual([]);
+    });
+  });
 
   describe('findAll', () => {
     it('loads features with services in a single read', async () => {
