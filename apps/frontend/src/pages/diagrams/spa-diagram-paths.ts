@@ -35,17 +35,11 @@ export const serviceSpaIntegrationsDiagramPath = (
   return `/services/${encodeURIComponent(serviceId)}/diagram/integrations?${params.toString()}`;
 };
 
-export const featureDiagramPath = (featureId: string): string =>
-  `/features/${encodeURIComponent(featureId)}/diagram`;
-
 export const featureVersionDiagramPath = (featureVersionId: string): string =>
   `/feature-versions/${encodeURIComponent(featureVersionId)}/diagram`;
 
 export const componentDiagramPath = (componentId: string): string =>
   `/components/${encodeURIComponent(componentId)}/diagram`;
-
-export const applicationDiagramPath = (applicationId: string): string =>
-  `/applications/${encodeURIComponent(applicationId)}/diagram`;
 
 export const applicationVersionDiagramPath = (
   applicationId: string,

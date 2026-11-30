@@ -1,10 +1,9 @@
 /**
  * @jest-environment jsdom
  */
-import { act, renderHook, waitFor } from '@testing-library/react';
+import { renderHook, waitFor } from '@testing-library/react';
 import { unitsApi } from '../../../api/units-api';
 import { useCrossUnitUnitPick } from './useCrossUnitUnitPick';
-import { useProviderCompositionPick } from './useProviderCompositionPick';
 
 jest.mock('../../../api/units-api', () => ({
   unitsApi: { list: jest.fn() },
@@ -33,36 +32,5 @@ describe('useCrossUnitUnitPick', () => {
     await waitFor(() => expect(result.current.unitOptions).toHaveLength(1));
     expect(result.current.unitOptions[0]?.value).toBe('other');
     await waitFor(() => expect(result.current.pickUnitId).toBe('other'));
-  });
-});
-
-describe('useProviderCompositionPick', () => {
-  it('builds application and public CV options from composition', () => {
-    const composition = [
-      {
-        id: 'cv1',
-        version: 1,
-        status: 'active',
-        isPublic: true,
-        applicationId: 'app-1',
-        applicationName: 'Web',
-      },
-    ];
-
-    const { result } = renderHook(() =>
-      useProviderCompositionPick({
-        composition,
-        featureVersionId: 'fv1',
-        autoSelectSingle: true,
-      }),
-    );
-
-    expect(result.current.providerApplicationOptions).toHaveLength(1);
-
-    act(() => {
-      result.current.setPickProviderApplicationId('app-1');
-    });
-
-    expect(result.current.publicCvOptions).toEqual([{ value: 'cv1', label: 'v1 (active)' }]);
   });
 });

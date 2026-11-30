@@ -1,6 +1,5 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
-import { EventEmitterModule } from '@nestjs/event-emitter';
 import { Neo4jModule } from '../neo4j/neo4j.module';
 import { DiagramModule } from '../diagram/diagram.module';
 import { FeatureModule } from '../feature/feature.module';
@@ -20,7 +19,6 @@ import { StatusWarningModule } from '../status-warning/status-warning.module';
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
     Neo4jModule,
-    EventEmitterModule.forRoot(),
     FeatureModule,
     FeatureVersionModule,
     ApplicationVersionModule,

@@ -3,7 +3,6 @@ import type {
   CheckFeatureVersionReadyResult,
   CreateFeatureVersionBodyDto,
   FeatureComponentVersionBinding,
-  PublishFeatureVersionDto,
   RaiseFeatureComponentVersionDto,
   RaiseFeatureComponentVersionResult,
 } from '@stellode/models';
@@ -23,16 +22,8 @@ export class FeatureVersionService {
     return this.lifecycleService.getFeatureVersionsByFeatureElementId(featureElementId);
   }
 
-  findOne(id: string) {
-    return this.lifecycleService.findOne(id);
-  }
-
   create(createFeatureVersionDto: CreateFeatureVersionBodyDto) {
     return this.lifecycleService.create(createFeatureVersionDto);
-  }
-
-  publish(createFeatureVersionDto: PublishFeatureVersionDto) {
-    return this.lifecycleService.publish(createFeatureVersionDto);
   }
 
   checkReadyToProduction(featureVersionId: string): Promise<CheckFeatureVersionReadyResult> {

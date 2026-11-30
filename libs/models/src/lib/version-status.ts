@@ -14,7 +14,7 @@ const featureVersionTransitions: Readonly<Record<VersionStatus, readonly Version
   [VersionStatus.Unactive]: [VersionStatus.Active],
 };
 
-export const versionStatusValues = Object.values(VersionStatus) as VersionStatus[];
+const versionStatusValues = Object.values(VersionStatus) as VersionStatus[];
 
 export const parseVersionStatus = (raw: unknown): VersionStatus | null => {
   if (typeof raw !== 'string') return null;

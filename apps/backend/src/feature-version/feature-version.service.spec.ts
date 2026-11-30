@@ -520,8 +520,8 @@ describe('FeatureVersionService', () => {
       });
       const write = jest.fn();
 
-      const { service } = await createService(read, write);
-      const publishSpy = jest.spyOn(service, 'publish');
+      const { service, lifecycle } = await createService(read, write);
+      const publishSpy = jest.spyOn(lifecycle, 'publish');
       const result = await service.checkReadyToProduction('fv1');
 
       expect(write).not.toHaveBeenCalled();
@@ -629,7 +629,7 @@ describe('FeatureVersionService', () => {
     });
   });
 
-  describe('publish', () => {
+  describe('lifecycle.publish', () => {
     it('rejects publish when draft has no USES_COMPONENT_VERSION', async () => {
       const read = jest.fn().mockImplementation(async (query: string) => {
         if (query.includes('AS bindingRows')) {
@@ -646,9 +646,9 @@ describe('FeatureVersionService', () => {
         return { records: [] };
       });
       const write = jest.fn();
-      const { service } = await createService(read, write);
+      const { lifecycle } = await createService(read, write);
 
-      await expect(service.publish({ featureVersionId: 'fv1' })).rejects.toThrow(
+      await expect(lifecycle.publish({ featureVersionId: 'fv1' })).rejects.toThrow(
         /Нет связанных компонентов/,
       );
       expect(write).not.toHaveBeenCalled();
@@ -687,9 +687,9 @@ describe('FeatureVersionService', () => {
       const write = jest.fn().mockResolvedValue({
         records: [{ get: () => mkFvNode({ id: 'fv1', status: 'active' }) }],
       });
-      const { service } = await createService(read, write);
+      const { lifecycle } = await createService(read, write);
 
-      await service.publish({ featureVersionId: 'fv1' });
+      await lifecycle.publish({ featureVersionId: 'fv1' });
 
       const writeQuery = String(write.mock.calls[0][0] ?? '');
       const writeParams = write.mock.calls[0][1] as Record<string, unknown>;
@@ -726,9 +726,9 @@ describe('FeatureVersionService', () => {
         return { records: [] };
       });
       const write = jest.fn();
-      const { service } = await createService(read, write);
+      const { lifecycle } = await createService(read, write);
 
-      await expect(service.publish({ featureVersionId: 'fv1' })).rejects.toThrow(
+      await expect(lifecycle.publish({ featureVersionId: 'fv1' })).rejects.toThrow(
         /missing current release for applications: app-missing/,
       );
       expect(write).not.toHaveBeenCalled();
@@ -788,9 +788,9 @@ describe('FeatureVersionService', () => {
           };
         },
       );
-      const { service } = await createService(read, write);
+      const { lifecycle } = await createService(read, write);
 
-      await service.publish({ featureVersionId: 'fv1' });
+      await lifecycle.publish({ featureVersionId: 'fv1' });
 
       expect(state.pins).toEqual(['av-1']);
       expect(write).toHaveBeenCalledTimes(1);

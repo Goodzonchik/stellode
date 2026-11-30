@@ -10,9 +10,3 @@
 .cross-unit-depends-on__error-text {
   margin-top: 8px;
 }
-
-.cross-unit-depends-on__actions {
-  display: flex;
-  justify-content: flex-end;
-  margin-top: 8px;
-}

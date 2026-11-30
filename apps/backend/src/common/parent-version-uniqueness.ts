@@ -9,7 +9,7 @@ type VersionedParentLabel = 'Component' | 'Feature' | 'Application';
 
 const versionNodeLabel = (parent: VersionedParentLabel): string => `${parent}Version`;
 
-export const normalizeOptionalVersion = (version: string | undefined): string | undefined => {
+const normalizeOptionalVersion = (version: string | undefined): string | undefined => {
   if (version === undefined) {
     return undefined;
   }

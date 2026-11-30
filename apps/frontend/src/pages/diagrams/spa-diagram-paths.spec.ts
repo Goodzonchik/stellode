@@ -1,8 +1,6 @@
 import {
-  applicationDiagramPath,
   applicationVersionDiagramPath,
   componentDiagramPath,
-  featureDiagramPath,
   featureVersionDiagramPath,
   serviceSpaDiagramPath,
   serviceSpaIntegrationsDiagramPath,
@@ -20,7 +18,6 @@ describe('spa-diagram-paths', () => {
   it('builds entity diagram paths', () => {
     expect(teamDiagramPath('t1')).toBe('/teams/t1/diagram');
     expect(componentDiagramPath('c1')).toBe('/components/c1/diagram');
-    expect(featureDiagramPath('f1')).toBe('/features/f1/diagram');
     expect(featureVersionDiagramPath('fv1')).toBe('/feature-versions/fv1/diagram');
   });
 
@@ -35,7 +32,6 @@ describe('spa-diagram-paths', () => {
   });
 
   it('builds application composition diagram paths', () => {
-    expect(applicationDiagramPath('a1')).toBe('/applications/a1/diagram');
     expect(applicationVersionDiagramPath('a1', 'current')).toBe(
       '/applications/a1/versions/current/diagram',
     );
