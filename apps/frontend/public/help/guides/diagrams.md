@@ -60,4 +60,4 @@
 
 - [Фича и состав](./feature.md)
 - [Cross-unit и DEPENDS_ON](./cross-unit.md)
-- [Сценарии по ролям](../scenarios.md)
+- [Типовые задачи пользователей](../scenarios.md)

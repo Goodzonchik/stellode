@@ -7,7 +7,7 @@
 - [О продукте](./about.md)
 - [Глоссарий](./glossary.md)
 - [Быстрый старт](./quick-start.md)
-- [Сценарии по ролям](./scenarios.md)
+- [Типовые задачи пользователей](./scenarios.md)
 - [Релиз приложения](./guides/application-release.md)
 - [Компонент и версии](./guides/components.md)
 - [Фича и состав](./guides/feature.md)
