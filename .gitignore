@@ -21,6 +21,7 @@ node_modules
 .vscode/
 .cursor/
 .cursorindexingignore
+.cursorignore
 
 # local env (see .env.example)
 .env
