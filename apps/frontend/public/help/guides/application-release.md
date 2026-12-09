@@ -1,13 +1,11 @@
 # Релиз приложения
 
-**Релиз приложения** фиксирует, какие версии компонентов реально входят в единицу развёртывания и с каким прикладным статусом (`active` / `deprecated`). Черновика версии приложения нет: выпуск идёт только через визард **«Новый релиз»**.
+**Релиз приложения** фиксирует, какие версии компонентов реально входят в единицу развёртывания и с каким прикладным статусом (`active` / `deprecated`).
 
-Статья опирается на сценарий [быстрого старта](../quick-start.md) (CRUD уведомлений: **WebApp**, **NotificationBell**, **NotificationPage**) и на то, как тот же состав читается на [диаграммах](./diagrams.md).
 
-## Предусловия
+> [!WARNING]
+> Черновика версии приложения нет, новый релиз идет через визард без сохранения промежуточных значений.
 
-- Для демо CoolUnit: основной юнит — **CoolUnit**, данные не менялись (`npm run db:reset`, если граф уже правили). Удобно смотреть **WebApp** и **BackNotificationService**.
-- Для сквозного CRUD-примера ниже: юнит и сущности из [быстрого старта](../quick-start.md) (после шагов 1–8).
 
 ## Модель релиза
 
@@ -15,44 +13,47 @@
 
 ```mermaid
 flowchart TB
-  App((Приложение<br/>WebApp))
-  AV(("ApplicationVersion<br/>1.0.0 · current"))
-  Bell((NotificationBell))
-  BellV(("Bell 1.0.0<br/>active"))
+  App((Application<br/>Нода приложения))
+  AV(("ApplicationVersion<br/>Нода конкретной версии приложения"))
+
+  CompA((Component A))
+  CompAV1(("Component A Version<br/>v1.0.0"))
+  CompAV2(("Component A Version<br/>v2.0.0"))
+
+  CompB((Component B))
+  CompBV1(("Component B Version<br/>v1.0.0"))
+
   App -->|HAS_VERSION| AV
-  Bell -->|HAS_VERSION| BellV
-  AV -->|"HAS_COMPONENT {active}"| BellV
+
+  CompA -->|HAS_VERSION| CompAV1
+  CompA -->|HAS_VERSION| CompAV2
+
+  CompB -->|HAS_VERSION| CompBV1
+
+  AV -->|HAS_COMPONENT| CompAV1
+  AV -->|HAS_COMPONENT| CompAV2
+  AV -->|HAS_COMPONENT| CompBV1
+
   classDef application fill:#E6FFFB,stroke:#13C2C2,color:#08979C,stroke-width:2px
   classDef component fill:#E6F4FF,stroke:#1677FF,color:#1677FF,stroke-width:2px
   classDef active fill:#F6FFED,stroke:#52C41A,color:#389E0D,stroke-width:2px
+  classDef deprecated fill:#FFF1F0,stroke:#FF4D4F,color:#CF1322,stroke-width:2px
+
   class App,AV application
-  class Bell component
-  class BellV active
+  class CompA,CompB component
+  class CompAV1,CompBV1 active
+  class CompAV2 deprecated
 ```
 
-Ключевые правила:
+> [!WARNING]
+> Статусная модель приложения имеет два статуса: `current` - текущая версия на продакшене, а остальные версии - `previous`, выведенные из эксплуатации.
 
-| Правило | Смысл |
-| --- | --- |
-| Нет `HAS_DRAFT` у приложения | Нельзя «сохранить черновик релиза»; есть только выпущенные `ApplicationVersion` |
-| Ровно одна `current` | Либо версий ещё нет, либо одна текущая; остальные — `previous` |
-| Состав только своего юнита | Чужой компонент в `HAS_COMPONENT` запрещён; межюнит — через `DEPENDS_ON` |
-| Пустой релиз недопустим | В первом релизе нужна минимум одна строка состава |
-| Прикладной vs глобальный статус | На ребре — статус в этом приложении; глобальный статус CV пересчитывается после релиза/отката |
+> [!WARNING]
+> В приложении запрещены компоненты из чужого юнита. Допускаются связи в рамках фичи с другими компонентами через связь `DEPENDS_ON`
 
-Подробнее про статусы компонента — в [Компонент и версии](./components.md).
+> [!WARNING]
+> Релиз должен состоять хотя бы из одного компонента, пустой релиз не допускается.
 
-### Статусы версии приложения
-
-```mermaid
-stateDiagram-v2
-  [*] --> current: первый релиз
-  current --> previous: новый релиз или откат<br/>(прежняя current)
-  [*] --> current: новый релиз / откат<br/>(новая версия)
-```
-
-- **`current`** — актуальный прод-снимок приложения.
-- **`previous`** — любой выпущенный, но уже не текущий релиз (история).
 
 Цепочка истории — ребро `INHERITED` от новой версии к предыдущей:
 
